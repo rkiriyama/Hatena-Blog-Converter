@@ -1,0 +1,10 @@
+# Runtime dependencies
+requests==2.34.2
+beautifulsoup4==4.15.0
+Jinja2==3.1.6
+# Use the Windows certificate store for HTTPS (see http_client.py)
+truststore==0.10.5
+
+# Development / build dependencies
+pytest==9.2.0
+pyinstaller==6.22.3

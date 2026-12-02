@@ -1,0 +1,146 @@
+# Project Plan: Hatena Blog to Local HTML Converter
+
+Sources of truth: [docs/reference/specification.md](docs/reference/specification.md)
+(transcribed from the PDF) and
+[docs/reference/SAMPLE-OUTPUT-AND-TEMPLATE.html](docs/reference/SAMPLE-OUTPUT-AND-TEMPLATE.html).
+
+## 1. Requirements
+
+### Functional
+
+| ID  | Requirement | Source |
+|-----|-------------|--------|
+| F1  | Accept a Hatena Blog entry URL as input | Spec 2 |
+| F2  | Fetch the entry's source HTML | Seq. 1 |
+| F3  | Extract the relevant content: title, article body, images, comments | Seq. 2, template |
+| F4  | Download images hosted on the server into a local subfolder | Spec 3, Seq. 3 |
+| F5  | Fill the output template with the extracted content | Seq. 4 |
+| F6  | Rewrite image links to `<img class="image" src="./<subfolder>/<file>" border=1>` | Seq. 5 |
+| F7  | Write the generated HTML plus image subfolder to a user-chosen output folder | Spec 3, 4 |
+| F8  | Remember the chosen output folder between runs | Spec 4 |
+
+### Non-functional
+
+| ID  | Requirement |
+|-----|-------------|
+| N1  | Standalone Windows `.exe`, no Python install needed |
+| N2  | Minimal GUI |
+| N3  | Full Japanese / UTF-8 support (content, filenames, folder paths) |
+| N4  | Output viewable offline |
+| N5  | GUI stays responsive during conversion; clear error messages |
+| N6  | Keep the template's HTML 4.01 layout and look |
+
+## 2. Observations from the template
+
+- HTML 4.01 Transitional, `lang="ja"`, UTF-8 declared via `<meta http-equiv>`.
+- Title appears twice: `<title>` and the `<h3>` above the article.
+- The article is split into table rows: text, then a centered image row, then text.
+  So the article must keep the original text and image order.
+- Comments: a bold `<p>` holding the author, followed by a `<p>` with the comment text.
+  The commented-out block holds `<p style="font-weight:bold"> ()　</p>`, which
+  suggests the intended format is **`Author (date)`** followed by a full-width space.
+- Image path `./10-26_files/IMG_20251026_065555.jpg` and links
+  `index10-26.html` / `index10-27.html` suggest this naming convention:
+  page `indexMM-DD.html`, images in `MM-DD_files/` (the browser "Save page" style).
+- `../res/styles.css`, `list.html` and `../../../index.html` refer to an existing
+  local site that is **not** part of this repository.
+- `<-- ... -->` lines (missing `!`) are not valid HTML comments and would show as
+  visible text. They are author notes and will be removed from the generated output.
+
+## 3. Ambiguities and missing resources (need owner input)
+
+1. ✅ **File naming / year — RESOLVED (2026-12-02).** Output goes to
+   `<output>/<YYYY>/index<MM-DD>[_N].html`, with images in
+   `<output>/<YYYY>/<MM-DD>[_N]_files/`. `_N` is the same-day suffix from the entry
+   URL (for example `000000_1` gives `_1`).
+2. ✅ **Image subfolder name — RESOLVED (2026-12-02).** It is derived from the date as
+   above, not typed in by the user.
+3. ✅ **Prev / Next / List / Back links — RESOLVED (2026-12-02).** Kept as static
+   placeholders from the template; they are not computed. No archive or `list.html`
+   generator. The exact placeholder `href` values (the sample's or `#`) are confirmed
+   in Stage 5.
+4. ✅ **`../res/styles.css` — RESOLVED (2026-12-02).** The reference is kept as-is;
+   the output is assumed to sit inside an existing site. No stylesheet is bundled.
+5. ✅ **Header `<h2></h2><h3></h3>` — RESOLVED (2026-12-02).** Left empty, as in the
+   template.
+6. ✅ **Publication date — RESOLVED (2026-12-02).** Used in the file and folder names.
+   Comments are shown as `Author (date)`, following the template's commented-out block.
+7. ✅ **Article formatting — RESOLVED (2026-12-02).** Basic inline formatting (links,
+   bold, `<br>`) is kept; Hatena-specific widgets are dropped.
+8. ✅ **Embeds — RESOLVED (2026-12-02).** Blog cards, YouTube and SNS embeds are
+   replaced with a plain link.
+9. ✅ **Image resolution — RESOLVED (2026-12-02).** Download exactly the `src` URL, as in
+   the spec example; no attempt is made to fetch originals.
+10. ✅ **Re-converting the same entry — RESOLVED (2026-12-02).** Before writing anything,
+    check whether the target `index<MM-DD>[_N].html` or its `_files/` folder already
+    exists. If it does, ask the user what to do (overwrite or cancel) instead of
+    silently overwriting. Nothing is written until the user confirms.
+    - The core code (converter/downloader) only reports that output already exists; the
+      GUI asks the question (Stage 7), so the core stays free of UI code and is testable.
+    - The output path usually comes from the URL (`/entry/YYYY/MM/DD/...`). Hatena also
+      allows custom URLs without a date, so the check may need the fetched publication
+      date. It must therefore happen after the page is fetched, before images are downloaded.
+11. ✅ **Comments — RESOLVED (2026-12-02).** Comments are not in the page HTML. With the
+    owner's approval, they are fetched from Hatena's internal endpoint
+    `/api/entry/info?e[]=<entry id>` with the header `X-Requested-With: XMLHttpRequest`
+    (the header the server explicitly requires). Verified working on entry 2026/11/03.
+    If the request fails, the page is still produced with an empty comment section and
+    a notice to the user. Details: `docs/html-analysis.md`.
+    - Comment order: **oldest first** (reversed from Hatena's newest-first display).
+    - Author line: `<name> (<date time>)`. Guests use their name (e.g. `ポン吉`);
+      Hatena users use their id (e.g. `id:kurousagigaiden`). Display names are not fetched.
+    - Comment times are converted from UTC to the **computer's local time zone** at
+      conversion time (e.g. Pacific time in California), not Japan time.
+12. ✅ **Styled text — RESOLVED (2026-12-02).** In addition to links, bold and line
+    breaks, keep `<span>` styling for text colour and font size, `<table>` (with its
+    rows/cells) and `<hr>`. Other inline styles and Hatena widgets are dropped.
+
+## 4. Technical decisions
+
+- **Flat module layout** (as suggested) instead of a package: the project is small,
+  so this keeps it simple for PyInstaller. `pytest.ini` sets `pythonpath = .` so the
+  tests can import the modules.
+- **Parser:** BeautifulSoup with the built-in `html.parser`, so there is no compiled
+  dependency (`lxml`) and packaging stays simpler.
+- **Python 3.13:** both 3.13 and 3.15 are installed. 3.13 is used because it is the
+  newest version that PyInstaller and the other dependencies have fully settled on.
+- **Pinned versions** in `requirements.txt` for reproducible builds.
+- **`truststore`** (added in Stage 2). Norton Antivirus on the development machine
+  re-signs HTTPS certificates, so `requests` alone fails certificate verification.
+  `http_client.py` makes all requests verify against the Windows certificate store,
+  like a browser. Verification is never disabled.
+- **User-facing error messages** are bilingual (Japanese / English), because the
+  blog content and likely users are Japanese.
+- `templates/template.html` is currently an exact copy of the sample. It becomes a
+  Jinja2 template in Stage 5. The untouched original stays in `docs/reference/`.
+
+- **Data model** (Stage 3): `BlogEntry` holds the title, the Japan-time date, the
+  slug and an ordered list of `TextBlock` (sanitized HTML) / `ImageBlock` (image URL),
+  plus `Comment`s and user-facing `warnings`. Sanitizing uses an allowlist: unknown
+  tags are unwrapped, so text is never lost. Comment times are stored in UTC and
+  converted to local time only when displayed.
+
+## 5. Open issues for later stages
+
+- **Same-date file names (Stage 4).** The approved `index<MM-DD>[_N].html` uses only the
+  `_N` suffix Hatena adds when two entries share the *same timestamp*. Two entries on
+  the same day at *different* times (e.g. `.../11/03/050000` and `.../11/03/120000`), or
+  custom-URL entries, would get the same file name. To be resolved in Stage 4.
+- **Images inside tables** stay inside the table's HTML (not as separate image rows).
+  Stage 4 must rewrite those `<img>` tags too.
+- **Tables lose Hatena's CSS borders.** To be checked visually in Stage 5.
+
+## 6. Stages
+
+| # | Stage | Status |
+|---|-------|--------|
+| 1 | Requirements analysis and project setup | ✅ Done |
+| 2 | Blog retrieval and HTML analysis | ✅ Done |
+| 3 | Blog content extraction (`scraper.py`) | ✅ Done (awaiting approval) |
+| 4 | Image downloading and local files (`downloader.py`) | ⏳ |
+| 5 | HTML template conversion (`converter.py`) | ⏳ |
+| 6 | Persistent settings (`settings.py`) | ⏳ |
+| 7 | Tkinter GUI (`gui.py`) | ⏳ |
+| 8 | Testing and error handling | ⏳ |
+| 9 | PyInstaller packaging | ⏳ |
+| 10 | Documentation and final review | ⏳ |
