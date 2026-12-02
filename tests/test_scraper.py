@@ -94,9 +94,9 @@ def test_table_and_hr_are_kept_without_layout_styles():
     entry = parse_entry(read("entry_with_table.html"), TABLE_URL)
     html = all_html(entry)
 
-    assert "<table>" in html and "<td>Mojave</td>" in html
+    assert '<table border="1">' in html and "<td>Mojave</td>" in html
     assert "<hr>" in html
-    assert "style=" not in html.split("<table>")[1].split("</table>")[0]
+    assert "style=" not in html.split('<table border="1">')[1].split("</table>")[0]
     assert len(entry.image_urls) == 13
 
 

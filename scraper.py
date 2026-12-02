@@ -360,6 +360,10 @@ def sanitize(root: Tag, base_url: str) -> None:
                 tag["src"] = urljoin(base_url, src)
             else:
                 tag.decompose()
+        elif tag.name == "table":
+            # Hatena draws table borders with its own CSS, which is not copied;
+            # the HTML 4.01 attribute keeps them visible (approved 2026-12-02).
+            tag["border"] = "1"
 
 
 class _OutputFormatter(HTMLFormatter):

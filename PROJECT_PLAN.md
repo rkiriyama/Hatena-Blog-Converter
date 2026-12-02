@@ -144,10 +144,13 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 
 - ✅ **Same-date file names** — resolved in Stage 4 by the collision rule (item 1).
 - ✅ **Images inside tables** — rewritten by `localize_images` in Stage 4.
+- **Settings (Stage 6):** `%APPDATA%/HatenaBlogConverter/settings.json` stores only the
+  last output folder. A corrupt file is renamed to `settings.json.bad` and defaults are
+  used; a saved folder that no longer exists counts as unset (the GUI asks again).
 - ✅ **Source meta tag** — written into every page by the Stage 5 template.
-- **Tables lose Hatena's CSS borders.** Checked in Stage 5 (headless Edge): tables
-  show without borders and columns sit close together. Owner to decide whether to
-  add `border="1"` to article tables or rely on `../res/styles.css`.
+- ✅ **Table borders — RESOLVED (2026-12-02).** Hatena draws them with its own CSS,
+  which is not copied. The sanitizer now adds `border="1"` to every article table
+  (plain HTML 4.01); checked in headless Edge.
 - **Failed image downloads** keep their online address (shown when online) and are
   reported as warnings.
 
@@ -159,8 +162,8 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 | 2 | Blog retrieval and HTML analysis | ✅ Done |
 | 3 | Blog content extraction (`scraper.py`) | ✅ Done |
 | 4 | Image downloading and local files (`downloader.py`) | ✅ Done |
-| 5 | HTML template conversion (`converter.py`) | ✅ Done (awaiting approval) |
-| 6 | Persistent settings (`settings.py`) | ⏳ |
+| 5 | HTML template conversion (`converter.py`) | ✅ Done |
+| 6 | Persistent settings (`settings.py`) | ✅ Done (awaiting approval) |
 | 7 | Tkinter GUI (`gui.py`) | ⏳ |
 | 8 | Testing and error handling | ⏳ |
 | 9 | PyInstaller packaging | ⏳ |

@@ -2,7 +2,7 @@
 
 A Windows desktop application that converts Hatena Blog entries into clean, formatted HTML files and downloads their images to a user-selected directory for offline viewing.
 
-> **Status:** Stage 5 (HTML page generation) complete: an entry can be converted from the
+> **Status:** Stage 6 (persistent settings) complete. Entries can be converted from the
 > command line with the developer tool below. The GUI is not implemented yet.
 > See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the roadmap and open questions.
 
@@ -57,7 +57,7 @@ Hatena-Blog-Converter/
 ├── scraper.py         # Fetch and parse a Hatena Blog entry
 ├── downloader.py      # Download images, rewrite <img> tags
 ├── converter.py       # Render the HTML template (Jinja2)
-├── settings.py        # Persistent JSON settings (%APPDATA%)
+├── settings.py        # Last output folder, in %APPDATA%/HatenaBlogConverter/settings.json
 ├── http_client.py     # Shared HTTPS session (Windows certificate store)
 ├── tools/             # Temporary developer scripts (inspect_entry.py)
 ├── templates/
