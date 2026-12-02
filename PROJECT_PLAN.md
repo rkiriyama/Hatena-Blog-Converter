@@ -144,6 +144,12 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 
 - ✅ **Same-date file names** — resolved in Stage 4 by the collision rule (item 1).
 - ✅ **Images inside tables** — rewritten by `localize_images` in Stage 4.
+- **Error handling (Stage 8):** every failure ends in a bilingual message or a warning,
+  never a raw Python error. HTTP 401/403 suggest a private blog, 404/410 a deleted
+  entry, 429 and 5xx suggest retrying later. Malformed dates fall back to the URL date;
+  malformed comment data becomes a warning. Paths are kept under Windows' 260-character
+  limit (clear error; image names shortened to fit). `data:` images are not downloaded.
+  Manual checks: `docs/manual-test-checklist.md`.
 - **Tk in the venv (Stage 7):** with Python 3.13.0, Tk fails inside the virtual
   environment ("Can't find a usable init.tcl"); the base install works. Workaround:
   set `TCL_LIBRARY` / `TK_LIBRARY` (see README). Fix before Stage 9: update Python
@@ -169,7 +175,7 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 | 4 | Image downloading and local files (`downloader.py`) | ✅ Done |
 | 5 | HTML template conversion (`converter.py`) | ✅ Done |
 | 6 | Persistent settings (`settings.py`) | ✅ Done |
-| 7 | Tkinter GUI (`gui.py`) | ✅ Done (awaiting approval) |
-| 8 | Testing and error handling | ⏳ |
+| 7 | Tkinter GUI (`gui.py`) | ✅ Done |
+| 8 | Testing and error handling | ✅ Done (awaiting approval) |
 | 9 | PyInstaller packaging | ⏳ |
 | 10 | Documentation and final review | ⏳ |

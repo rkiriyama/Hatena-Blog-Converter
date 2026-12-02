@@ -66,6 +66,13 @@ INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 # Names Windows reserves for devices, with or without an extension.
 RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL"} | {f"{p}{n}" for p in ("COM", "LPT") for n in range(1, 10)}
 MAX_STEM_LENGTH = 100
+# Windows' classic path limit (MAX_PATH = 260, including the final NUL).
+# Long paths can be enabled in Windows, but it is off by default and
+# Explorer and some browsers still struggle with them, so we stay below it.
+MAX_PATH_LENGTH = 259
+PARTIAL_EXTRA = len("..partial")  # ".<name>.partial" temporary names are this much longer
+IMAGE_NAME_RESERVE = 10  # room for "_NN" and an extension such as ".jpeg"
+MIN_IMAGE_STEM = 20  # refuse paths that leave less room than this for image names
 
 
 # ---------------------------------------------------------------------------
@@ -272,6 +279,33 @@ def plan_output(entry: BlogEntry, output_root: Path) -> OutputPlan:
     raise AssertionError("unreachable")  # itertools.count never ends
 
 
+def _path_length(path: Path) -> int:
+    """Length as Windows counts it (UTF-16 units: an emoji counts as 2)."""
+    return len(str(path).encode("utf-16-le")) // 2
+
+
+def image_stem_budget(plan: OutputPlan) -> int:
+    """How long an image file name (without extension) may be in this plan."""
+    folder = _path_length(plan.images_dir) + PARTIAL_EXTRA  # downloads go to the .partial folder
+    room = MAX_PATH_LENGTH - folder - 1 - IMAGE_NAME_RESERVE  # 1 for the "\"
+    return min(MAX_STEM_LENGTH, room)
+
+
+def check_path_length(plan: OutputPlan) -> None:
+    """Raise if the page or its images would exceed Windows' path limit.
+
+    Raises:
+        InvalidNameError: so the GUI can ask for a shorter name.
+    """
+    page_too_long = _path_length(plan.html_path) + PARTIAL_EXTRA > MAX_PATH_LENGTH
+    if page_too_long or image_stem_budget(plan) < MIN_IMAGE_STEM:
+        raise InvalidNameError(
+            "保存先のパスが長すぎます。短いフォルダ名またはファイル名を選んでください。 / "
+            "The save path is too long for Windows. "
+            f"Choose a shorter output folder or file name: {plan.html_path}"
+        )
+
+
 def plan_for_name(entry: BlogEntry, output_root: Path, typed_name: str) -> OutputPlan:
     """Plan for a page name the user typed (in the year folder). Nothing is written.
 
@@ -280,15 +314,18 @@ def plan_for_name(entry: BlogEntry, output_root: Path, typed_name: str) -> Outpu
     "overwrite or cancel".
 
     Raises:
-        InvalidNameError: if the name cannot be used as a Windows file name.
+        InvalidNameError: if the name cannot be used as a Windows file name,
+            or the resulting path would be too long.
     """
-    return _inspect(entry, _year_dir(entry, output_root), normalize_page_name(typed_name))
+    plan = _inspect(entry, _year_dir(entry, output_root), normalize_page_name(typed_name))
+    check_path_length(plan)
+    return plan
 
 
 # ---------------------------------------------------------------------------
 # File names
 # ---------------------------------------------------------------------------
-def filename_from_url(url: str, content_type: str = "") -> str:
+def filename_from_url(url: str, content_type: str = "", max_stem: int = MAX_STEM_LENGTH) -> str:
     """A safe Windows file name for an image, based on its URL.
 
     Keeps the original name where possible (``20261104004235.jpg``), decodes
@@ -310,7 +347,7 @@ def filename_from_url(url: str, content_type: str = "") -> str:
     extension = INVALID_FILENAME_CHARS.sub("_", extension.lower())
     if stem.upper() in RESERVED_NAMES:
         stem = f"_{stem}"
-    return stem[:MAX_STEM_LENGTH] + extension
+    return stem[:max_stem] + extension
 
 
 def make_unique(name: str, used: set[str]) -> str:
@@ -335,7 +372,8 @@ def make_unique(name: str, used: set[str]) -> str:
 # Downloading
 # ---------------------------------------------------------------------------
 def _download_one(
-    session: requests.Session, url: str, folder: Path, used_names: set[str]
+    session: requests.Session, url: str, folder: Path, used_names: set[str],
+    max_stem: int = MAX_STEM_LENGTH,
 ) -> str:
     """Download one image into ``folder`` and return the file name used."""
     try:
@@ -353,7 +391,7 @@ def _download_one(
     if content_type and not content_type.lower().startswith("image/"):
         raise ImageDownloadError(f"not an image ({content_type})")
 
-    name = make_unique(filename_from_url(url, content_type), used_names)
+    name = make_unique(filename_from_url(url, content_type, max_stem), used_names)
     try:
         with open(folder / name, "wb") as file:
             for chunk in response.iter_content(chunk_size=64 * 1024):
@@ -395,6 +433,8 @@ def download_images(
     """
     if plan.already_exists and not overwrite:
         raise OutputExistsError(plan)
+    check_path_length(plan)  # also covers plans made by plan_output (the suggestion)
+    max_stem = image_stem_budget(plan)
 
     session = session or create_session()
     urls = list(dict.fromkeys(entry.image_urls))  # unique, original order
@@ -416,7 +456,7 @@ def download_images(
     try:
         for done, url in enumerate(urls, 1):
             try:
-                name = _download_one(session, url, partial_dir, used_names)
+                name = _download_one(session, url, partial_dir, used_names, max_stem)
                 mapping[url] = f"./{plan.images_dir_name}/{name}"
             except ImageDownloadError as exc:
                 entry.warnings.append(
@@ -430,7 +470,7 @@ def download_images(
         # in the plan and the user confirmed overwriting, or is this entry's own.
         if plan.images_dir.exists():
             shutil.rmtree(plan.images_dir)
-        if urls:
+        if mapping:  # no empty folder when every download failed
             partial_dir.rename(plan.images_dir)
     except OSError as exc:
         raise OutputError(

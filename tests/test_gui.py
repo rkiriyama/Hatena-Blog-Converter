@@ -298,6 +298,32 @@ def test_existing_name_cancel_stops(make_app, output_root, dialogs):
     assert app._choose_plan(make_entry(), output_root) is None
 
 
+def test_folder_removed_during_fetch_is_reported(make_app, output_root, monkeypatch):
+    def fetch_then_folder_vanishes(url, session):
+        output_root.rmdir()  # e.g. a USB drive unplugged while fetching
+        return make_entry()
+
+    monkeypatch.setattr(gui, "scrape_entry", fetch_then_folder_vanishes)
+    app = make_app()
+    convert(app, folder=output_root)
+
+    assert "does not exist" in log_text(app)
+    assert app.busy is False and app.last_result is None
+
+
+def test_too_long_name_shows_error_and_asks_again(make_app, output_root, dialogs):
+    app = make_app()
+    # A valid 95-character name inside a deep folder: the whole path is too long.
+    answers(app, "x" * 95, "short")
+    deep = output_root / ("d" * 100)
+    deep.mkdir()
+
+    plan, _ = app._choose_plan(make_entry(), deep)
+
+    assert "save path is too long" in dialogs["errors"][0]
+    assert plan.html_path.name == "short.html"
+
+
 def test_save_as_dialog_updates_image_folder_label(root, output_root):
     dialog = gui.SaveAsDialog(root, make_entry(), output_root / "2026", "index11-03.html")
     try:

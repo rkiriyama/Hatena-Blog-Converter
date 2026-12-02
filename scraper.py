@@ -124,7 +124,11 @@ class BlogEntry:
 
     @property
     def image_urls(self) -> list[str]:
-        """All image URLs in article order, including images inside tables."""
+        """All image URLs to download, in article order, including images in tables.
+
+        Only http(s) addresses are listed: ``data:`` images are stored inside
+        the page itself and already work offline.
+        """
         urls: list[str] = []
         for block in self.blocks:
             if isinstance(block, ImageBlock):
@@ -132,7 +136,7 @@ class BlogEntry:
             else:
                 soup = BeautifulSoup(block.html, "html.parser")
                 urls.extend(img["src"] for img in soup.find_all("img", src=True))
-        return urls
+        return [u for u in urls if urlsplit(u).scheme in ("http", "https")]
 
 
 # ---------------------------------------------------------------------------
@@ -169,6 +173,23 @@ def validate_url(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, ""))
 
 
+def _http_error_message(status: int) -> str:
+    """A bilingual explanation of an HTTP error status."""
+    if status in (404, 410):
+        return (f"記事が見つかりません（削除された可能性があります）(HTTP {status})。 / "
+                f"The entry was not found; it may have been deleted (HTTP {status}).")
+    if status in (401, 403):
+        return (f"アクセスが拒否されました（非公開の可能性があります）(HTTP {status})。 / "
+                f"Access was denied; the blog or entry may be private (HTTP {status}).")
+    if status == 429:
+        return ("アクセスが多すぎます。しばらく待ってから再試行してください (HTTP 429)。 / "
+                "Too many requests. Please wait a while and try again (HTTP 429).")
+    if 500 <= status < 600:
+        return (f"サーバーに問題が発生しています。後で再試行してください (HTTP {status})。 / "
+                f"The server is having problems. Please try again later (HTTP {status}).")
+    return f"サーバーエラー (HTTP {status})。 / The server returned HTTP {status}."
+
+
 def _get(session: requests.Session, url: str, **kwargs) -> requests.Response:
     """GET ``url`` and translate every failure into a user-friendly FetchError."""
     try:
@@ -189,12 +210,8 @@ def _get(session: requests.Session, url: str, **kwargs) -> requests.Response:
             "Could not connect to the server. Check your internet connection."
         ) from exc
     except requests.exceptions.HTTPError as exc:
-        status = exc.response.status_code if exc.response is not None else "?"
-        if status == 404:
-            message = "記事が見つかりません (404)。 / The entry was not found (404)."
-        else:
-            message = f"サーバーエラー (HTTP {status})。 / The server returned HTTP {status}."
-        raise FetchError(message) from exc
+        status = exc.response.status_code if exc.response is not None else 0
+        raise FetchError(_http_error_message(status)) from exc
     except requests.exceptions.RequestException as exc:
         raise FetchError(f"ページを取得できませんでした。 / Could not fetch the page: {exc}") from exc
 
@@ -476,18 +493,29 @@ def _published_date(soup: BeautifulSoup, url: str) -> date:
     date in the URL, then to the UTC timestamp converted to Japan time.
     """
     time_tag = soup.select_one(".entry-date time")
+    # A source that is missing or malformed (e.g. "20x6", 31 February) is
+    # skipped and the next one is tried.
     if time_tag:
         parts = [time_tag.select_one(f".date-{p}") for p in ("year", "month", "day")]
         if all(parts):
-            return date(*(int(p.get_text(strip=True)) for p in parts))
+            try:
+                return date(*(int(p.get_text(strip=True)) for p in parts))
+            except ValueError:
+                pass
 
     match = re.search(r"/entry/(\d{4})/(\d{2})/(\d{2})/", url)
     if match:
-        return date(*map(int, match.groups()))
+        try:
+            return date(*map(int, match.groups()))
+        except ValueError:
+            pass
 
     if time_tag and time_tag.get("datetime"):
-        utc = datetime.fromisoformat(time_tag["datetime"].replace("Z", "+00:00"))
-        return utc.astimezone(JST).date()
+        try:
+            utc = datetime.fromisoformat(time_tag["datetime"].replace("Z", "+00:00"))
+            return utc.astimezone(JST).date()
+        except ValueError:
+            pass
 
     raise ParseError("記事の日付が見つかりません。 / Could not find the entry date.")
 
@@ -507,8 +535,9 @@ def parse_entry(html: str, url: str) -> BlogEntry:
     content = soup.select_one("div.entry-content")
     if article is None or title_tag is None or content is None:
         raise ParseError(
-            "はてなブログの記事ページではないようです。 / "
-            "This page does not look like a Hatena Blog entry."
+            "はてなブログの記事ページではないようです（非公開・削除済みの可能性があります）。 / "
+            "This page does not look like a Hatena Blog entry "
+            "(it may be private or deleted)."
         )
 
     sanitize(content, url)
@@ -583,7 +612,12 @@ def fetch_comments(entry: BlogEntry, session: requests.Session | None = None) ->
     if not isinstance(data, dict):
         raise FetchError("コメントの形式が不正です。 / Unexpected comment data.")
 
-    comments, has_more = parse_comments(data, entry.entry_id, entry.url)
+    try:
+        comments, has_more = parse_comments(data, entry.entry_id, entry.url)
+    except (ValueError, TypeError, AttributeError) as exc:
+        # The API is undocumented and may change shape; never let that stop
+        # the conversion (scrape_entry turns this into a warning).
+        raise FetchError("コメントの形式が不正です。 / Unexpected comment data.") from exc
     if has_more:
         entry.warnings.append(
             f"コメントが多いため最初の{COMMENT_LIMIT}件のみ取得しました。 / "

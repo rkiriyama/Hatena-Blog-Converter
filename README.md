@@ -2,7 +2,8 @@
 
 A Windows desktop application that converts Hatena Blog entries into clean, formatted HTML files and downloads their images to a user-selected directory for offline viewing.
 
-> **Status:** Stage 7 (Tkinter GUI) complete: `python main.py` opens the converter window.
+> **Status:** Stage 8 (testing and error handling) complete: `python main.py` opens the
+> converter window.
 > See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the roadmap and open questions.
 
 ## Requirements
@@ -59,6 +60,11 @@ python -m tools.inspect_entry https://skiri251.hatenablog.com/entry/2026/11/03/0
 ```powershell
 python -m pytest
 ```
+
+The tests use saved pages and fake network responses, so they run offline. The GUI
+tests need Tk (see the note under *Running*); without it they are skipped. Checks that
+need a person at the real window are listed in
+[docs/manual-test-checklist.md](docs/manual-test-checklist.md).
 
 ## Project layout
 
