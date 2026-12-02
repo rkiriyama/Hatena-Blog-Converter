@@ -1,9 +1,22 @@
+{#
+  Jinja2 template for one converted entry (filled by converter.py).
+  The layout follows docs/reference/SAMPLE-OUTPUT-AND-TEMPLATE.html.
+  Variables:
+    source_url     the Hatena entry URL (lets the tool recognise its own pages)
+    title          entry title (plain text; escaped automatically)
+    first_text     HTML of the text shown under the title, or None
+    blocks         the remaining blocks: {"kind": "text", "html": ...}
+                   or {"kind": "image", "src": ...}
+    comments       {"author": ..., "time": ..., "html": ...}, oldest first
+  "|safe" marks HTML that scraper.py has already sanitized.
+-#}
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
 <html lang="ja">
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 <meta http-equiv="Content-Style-Type" content="text/css">
-<title>THIS IS THE TITLE</title>
+<meta name="hatena-source-url" content="{{ source_url }}">
+<title>{{ title }}</title>
 	<link href="../res/styles.css" rel=stylesheet>
 </head>
 
@@ -25,7 +38,7 @@
   <tr align="center">
 	<td nowrap>
 		<h3>
-		<a href="index10-26.html">前へ</a>
+		<a href="#">前へ</a>
 		</h3>
 	</td>
 	<td nowrap>
@@ -35,7 +48,7 @@
 	</td>
 	<td nowrap>
 		<h3>
-		<a href="index10-27.html">次へ</a>
+		<a href="#">次へ</a>
 		</h3>
 	</td>
   </tr>
@@ -44,33 +57,28 @@
 <table border="0" align="center" cellspacing="0" cellpadding="2" width="1024">
 	<tr>
 		<td align="left">
-		<h3>THIS IS THE TITLE</h3>
-		<p>
-		THIS IS THE MAIN ENTRY
-		</p>
+		<h3>{{ title }}</h3>
+{%- if first_text %}
+{{ first_text|safe }}
+{%- endif %}
 		</td>
 	</tr>
-
+{% for block in blocks %}
+{%- if block.kind == "image" %}
 	<tr>
 		<td align="center">
-		<-- THIS IS HOW TO REFERENCE DOWNLOAED IMAGE -->
-		<p><img class="image" src="./10-26_files/IMG_20251026_065555.jpg" border=1><br>
+		<p><img class="image" src="{{ block.src }}" border=1><br>
 		</p>
 		</td>
 	</tr>
-
+{% else %}
 	<tr>
 		<td align="left">
-		<p>
-		THIS IS THE MAIN ENTRY
-		</p>
-		<p>
-		</p>
+{{ block.html|safe }}
 		</td>
 	</tr>
-
-	<-- BELOW IS THE COMMNET SECTION -->
-
+{% endif %}
+{%- endfor %}
 	<tr>
 		<td align="left">
 		<h3>コメント</h3>
@@ -79,31 +87,13 @@
 
 	<tr>
 		<td align="left">
-
+{% for comment in comments %}
 		<!------------------------------------------------------------------------------------------------------>
 		<p style="font-weight:bold">
-		THIS IS THE AUTHOR
+		{{ comment.author }} ({{ comment.time }})
 		</p>
-		<p>
-		THIS IS COMMNET ENTRY
-		</p>
-
-		<!------------------------------------------------------------------------------------------------------>
-		<p style="font-weight:bold">
-		THIS IS THE AUTHOR
-		</p>
-		<p>
-		THIS IS COMMNET ENTRY
-		</p>
-
-		<!------------------------------------------------------------------------------------------------
-		<p style="font-weight:bold">
-		 ()
-		</p>
-		<p>
-		</p>
-		------>
-
+{{ comment.html|safe }}
+{% endfor %}
 		</td>
 	</tr>
 
@@ -113,7 +103,7 @@
   <tr align="center">
 	<td nowrap>
 		<h3>
-		<a href="index10-26.html">前へ</a>
+		<a href="#">前へ</a>
 		</h3>
 	</td>
 	<td nowrap>
@@ -123,7 +113,7 @@
 	</td>
 	<td nowrap>
 		<h3>
-		<a href="index10-27.html">次へ</a>
+		<a href="#">次へ</a>
 		</h3>
 	</td>
   </tr>

@@ -2,7 +2,8 @@
 
 A Windows desktop application that converts Hatena Blog entries into clean, formatted HTML files and downloads their images to a user-selected directory for offline viewing.
 
-> **Status:** Stage 4 (image downloading) complete. HTML output and the GUI are not implemented yet.
+> **Status:** Stage 5 (HTML page generation) complete: an entry can be converted from the
+> command line with the developer tool below. The GUI is not implemented yet.
 > See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the roadmap and open questions.
 
 ## Requirements
@@ -35,6 +36,10 @@ python main.py
 ```powershell
 python -m tools.inspect_entry https://skiri251.hatenablog.com/entry/2026/01/01/000000_1
 python -m tools.inspect_entry --file tests/fixtures/sample_entry.html
+
+# Convert an entry into a folder (suggested file name; asks nothing)
+python -m tools.inspect_entry https://skiri251.hatenablog.com/entry/2026/11/03/050000 --convert C:\path\to\output
+# Converting the same entry again stops with a message; add --overwrite to replace it
 ```
 
 ## Testing

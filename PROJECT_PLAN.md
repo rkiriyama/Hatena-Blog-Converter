@@ -76,8 +76,9 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
      name (the automatic suggestion itself still skips other pages' names).
 3. ✅ **Prev / Next / List / Back links — RESOLVED (2026-12-02).** Kept as static
    placeholders from the template; they are not computed. No archive or `list.html`
-   generator. The exact placeholder `href` values (the sample's or `#`) are confirmed
-   in Stage 5.
+   generator. Confirmed in Stage 5: 前へ / 次へ use `href="#"` (clearly unfinished,
+   easy to find); 一覧へ (`list.html`) and 戻る (`../../../index.html`) keep the
+   sample's links, because they are the same for every page.
 4. ✅ **`../res/styles.css` — RESOLVED (2026-12-02).** The reference is kept as-is;
    the output is assumed to sit inside an existing site. No stylesheet is bundled.
 5. ✅ **Header `<h2></h2><h3></h3>` — RESOLVED (2026-12-02).** Left empty, as in the
@@ -143,9 +144,10 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 
 - ✅ **Same-date file names** — resolved in Stage 4 by the collision rule (item 1).
 - ✅ **Images inside tables** — rewritten by `localize_images` in Stage 4.
-- **Stage 5 must write** `<meta name="hatena-source-url" content="<entry URL>">` into
-  every generated page; the collision rule depends on it.
-- **Tables lose Hatena's CSS borders.** To be checked visually in Stage 5.
+- ✅ **Source meta tag** — written into every page by the Stage 5 template.
+- **Tables lose Hatena's CSS borders.** Checked in Stage 5 (headless Edge): tables
+  show without borders and columns sit close together. Owner to decide whether to
+  add `border="1"` to article tables or rely on `../res/styles.css`.
 - **Failed image downloads** keep their online address (shown when online) and are
   reported as warnings.
 
@@ -156,8 +158,8 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 | 1 | Requirements analysis and project setup | ✅ Done |
 | 2 | Blog retrieval and HTML analysis | ✅ Done |
 | 3 | Blog content extraction (`scraper.py`) | ✅ Done |
-| 4 | Image downloading and local files (`downloader.py`) | ✅ Done (awaiting approval) |
-| 5 | HTML template conversion (`converter.py`) | ⏳ |
+| 4 | Image downloading and local files (`downloader.py`) | ✅ Done |
+| 5 | HTML template conversion (`converter.py`) | ✅ Done (awaiting approval) |
 | 6 | Persistent settings (`settings.py`) | ⏳ |
 | 7 | Tkinter GUI (`gui.py`) | ⏳ |
 | 8 | Testing and error handling | ⏳ |

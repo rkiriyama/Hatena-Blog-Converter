@@ -6,12 +6,15 @@ Usage (from the repository root):
     python -m tools.inspect_entry <entry-url>
     python -m tools.inspect_entry <entry-url> --save tests/fixtures/name.html
     python -m tools.inspect_entry --file tests/fixtures/sample_entry.html --url <entry-url>
+    python -m tools.inspect_entry <entry-url> --convert <output-folder> [--overwrite]
 """
 
 import argparse
 import sys
 from pathlib import Path
 
+from converter import convert_url
+from downloader import OutputError, OutputExistsError
 from scraper import BlogEntry, ImageBlock, ScraperError, fetch_html, parse_entry, scrape_entry
 
 
@@ -46,7 +49,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--file", type=Path, help="parse a saved HTML file (no comments)")
     parser.add_argument("--url", dest="file_url", help="the entry URL that --file came from")
     parser.add_argument("--save", type=Path, help="also save the fetched page HTML here")
+    parser.add_argument("--convert", type=Path, metavar="FOLDER",
+                        help="convert the entry into FOLDER (suggested file name)")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="with --convert: overwrite an earlier conversion of this entry")
     args = parser.parse_args(argv)
+
+    if args.convert:
+        if not args.url:
+            parser.error("--convert needs a URL")
+        try:
+            result = convert_url(args.url, args.convert, overwrite=args.overwrite,
+                                 progress=lambda done, total: print(f"image {done}/{total}"))
+        except OutputExistsError as exc:
+            print(exc, file=sys.stderr)
+            print("(use --overwrite to replace it)", file=sys.stderr)
+            return 2
+        except (ScraperError, OutputError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+        print(f"saved     : {result.html_path}")
+        print(f"images    : {result.images_saved}/{result.images_total}")
+        for warning in result.warnings:
+            print(f"WARNING   : {warning}")
+        return 0
 
     try:
         if args.file:
