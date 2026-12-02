@@ -2,7 +2,7 @@
 
 A Windows desktop application that converts Hatena Blog entries into clean, formatted HTML files and downloads their images to a user-selected directory for offline viewing.
 
-> **Status:** Stage 3 (content extraction) complete. Image downloading, HTML output and the GUI are not implemented yet.
+> **Status:** Stage 4 (image downloading) complete. HTML output and the GUI are not implemented yet.
 > See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the roadmap and open questions.
 
 ## Requirements

@@ -53,8 +53,27 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
    `<output>/<YYYY>/index<MM-DD>[_N].html`, with images in
    `<output>/<YYYY>/<MM-DD>[_N]_files/`. `_N` is the same-day suffix from the entry
    URL (for example `000000_1` gives `_1`).
-2. ✅ **Image subfolder name — RESOLVED (2026-12-02).** It is derived from the date as
-   above, not typed in by the user.
+   - **Collision rule (Stage 4).** Every generated page records its source in
+     `<meta name="hatena-source-url" content="...">`. If `index<MM-DD>[_N].html` already
+     exists for the *same* entry, the user is asked (item 10). If it belongs to a
+     *different* entry, or is a page we did not generate (e.g. a hand-made page), the
+     next free name is used: `index<MM-DD>[_N]-2.html` with `<MM-DD>[_N]-2_files/`.
+     The suggestion never points at another entry's files; only an explicit,
+     confirmed user choice (item 2) can overwrite them.
+2. ✅ **User-editable file name — RESOLVED (2026-12-02, revised).** The names above
+   are only *suggestions*; the user can change the page file name before saving.
+   - Only the page name is editable. The image folder follows it:
+     `index11-03.html` → `11-03_files/`, `trip.html` → `trip_files/`.
+   - The year folder (`<YYYY>/`) stays automatic.
+   - Flow (Stage 7): URL → Convert → the entry is fetched → a dialog shows
+     "Save as: [index11-03.html] (images: 11-03_files/)" with the suggested name,
+     editable → OK downloads and writes, Cancel writes nothing.
+   - Typed names are checked: `.html` is added if missing; empty names, characters
+     Windows forbids (`\ / : * ? " < > |`) and reserved device names are rejected.
+   - If the typed name already exists, the user is asked "overwrite or cancel" in the
+     same dialog, with what is there: this same entry, a different entry, a page the
+     converter did not create, or only an image folder. This applies to any existing
+     name (the automatic suggestion itself still skips other pages' names).
 3. ✅ **Prev / Next / List / Back links — RESOLVED (2026-12-02).** Kept as static
    placeholders from the template; they are not computed. No archive or `list.html`
    generator. The exact placeholder `href` values (the sample's or `#`) are confirmed
@@ -122,13 +141,13 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 
 ## 5. Open issues for later stages
 
-- **Same-date file names (Stage 4).** The approved `index<MM-DD>[_N].html` uses only the
-  `_N` suffix Hatena adds when two entries share the *same timestamp*. Two entries on
-  the same day at *different* times (e.g. `.../11/03/050000` and `.../11/03/120000`), or
-  custom-URL entries, would get the same file name. To be resolved in Stage 4.
-- **Images inside tables** stay inside the table's HTML (not as separate image rows).
-  Stage 4 must rewrite those `<img>` tags too.
+- ✅ **Same-date file names** — resolved in Stage 4 by the collision rule (item 1).
+- ✅ **Images inside tables** — rewritten by `localize_images` in Stage 4.
+- **Stage 5 must write** `<meta name="hatena-source-url" content="<entry URL>">` into
+  every generated page; the collision rule depends on it.
 - **Tables lose Hatena's CSS borders.** To be checked visually in Stage 5.
+- **Failed image downloads** keep their online address (shown when online) and are
+  reported as warnings.
 
 ## 6. Stages
 
@@ -136,8 +155,8 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 |---|-------|--------|
 | 1 | Requirements analysis and project setup | ✅ Done |
 | 2 | Blog retrieval and HTML analysis | ✅ Done |
-| 3 | Blog content extraction (`scraper.py`) | ✅ Done (awaiting approval) |
-| 4 | Image downloading and local files (`downloader.py`) | ⏳ |
+| 3 | Blog content extraction (`scraper.py`) | ✅ Done |
+| 4 | Image downloading and local files (`downloader.py`) | ✅ Done (awaiting approval) |
 | 5 | HTML template conversion (`converter.py`) | ⏳ |
 | 6 | Persistent settings (`settings.py`) | ⏳ |
 | 7 | Tkinter GUI (`gui.py`) | ⏳ |

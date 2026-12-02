@@ -71,9 +71,20 @@ class TextBlock:
 
 @dataclass
 class ImageBlock:
-    """One stand-alone image, as an absolute URL on Hatena's server."""
+    """One stand-alone image.
+
+    ``url`` is the absolute address on Hatena's server. ``local_src`` is set
+    by the downloader to the relative path of the saved copy
+    (e.g. ``./11-03_files/x.jpg``); it stays ``None`` if the download failed.
+    """
 
     url: str
+    local_src: str | None = None
+
+    @property
+    def src(self) -> str:
+        """The address to use in the generated page: local copy if available."""
+        return self.local_src or self.url
 
 
 Block = TextBlock | ImageBlock
@@ -351,13 +362,27 @@ def sanitize(root: Tag, base_url: str) -> None:
                 tag.decompose()
 
 
-# Output style: HTML void elements without a slash (<br>, matching the template)
-# and only &, <, > escaped. Everything else, Japanese included, stays as plain
-# UTF-8 text instead of being turned into entities such as &trade;.
-HTML_OUTPUT = HTMLFormatter(
-    entity_substitution=EntitySubstitution.substitute_xml,
-    void_element_close_prefix=None,
-)
+class _OutputFormatter(HTMLFormatter):
+    """How sanitized HTML is written out.
+
+    * void elements without a slash (``<br>``, matching the template);
+    * only ``&``, ``<``, ``>`` escaped, so Japanese and symbols such as ™ stay
+      plain UTF-8 text instead of entities like ``&trade;``;
+    * attributes in their original order (BeautifulSoup sorts them by
+      default), so ``<img class="image" src=... border="1">`` matches the spec.
+    """
+
+    def __init__(self):
+        super().__init__(
+            entity_substitution=EntitySubstitution.substitute_xml,
+            void_element_close_prefix=None,
+        )
+
+    def attributes(self, tag):
+        return list(tag.attrs.items())
+
+
+HTML_OUTPUT = _OutputFormatter()
 
 
 def _to_html(node) -> str:
