@@ -37,8 +37,8 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 - The article is split into table rows: text, then a centered image row, then text.
   So the article must keep the original text and image order.
 - Comments: a bold `<p>` holding the author, followed by a `<p>` with the comment text.
-  The commented-out block holds `<p style="font-weight:bold"> ()　</p>`, which
-  suggests the intended format is **`Author (date)`** followed by a full-width space.
+  The commented-out block holds `<p style="font-weight:bold"> ()</p>`, which
+  suggests the intended format is **`Author (date)`**.
 - Image path `./10-26_files/IMG_20251026_065555.jpg` and links
   `index10-26.html` / `index10-27.html` suggest this naming convention:
   page `indexMM-DD.html`, images in `MM-DD_files/` (the browser "Save page" style).
@@ -47,7 +47,7 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 - `<-- ... -->` lines (missing `!`) are not valid HTML comments and would show as
   visible text. They are author notes and will be removed from the generated output.
 
-## 3. Ambiguities and missing resources (need owner input)
+## 3. Ambiguities and owner decisions (all resolved)
 
 1. ✅ **File naming / year — RESOLVED (2026-12-02).** Output goes to
    `<output>/<YYYY>/index<MM-DD>[_N].html`, with images in
@@ -122,8 +122,9 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
   tests can import the modules.
 - **Parser:** BeautifulSoup with the built-in `html.parser`, so there is no compiled
   dependency (`lxml`) and packaging stays simpler.
-- **Python 3.13:** both 3.13 and 3.15 are installed. 3.13 is used because it is the
-  newest version that PyInstaller and the other dependencies have fully settled on.
+- **Python 3.13** (3.13.17 since Stage 9): both 3.13 and 3.15 are installed. 3.13 is
+  used because it is the newest version that PyInstaller and the other dependencies
+  have fully settled on. 3.13.0 must not be used (Tk bug in virtual environments).
 - **Pinned versions** in `requirements.txt` for reproducible builds.
 - **`truststore`** (added in Stage 2). Norton Antivirus on the development machine
   re-signs HTTPS certificates, so `requests` alone fails certificate verification.
@@ -131,39 +132,54 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
   like a browser. Verification is never disabled.
 - **User-facing error messages** are bilingual (Japanese / English), because the
   blog content and likely users are Japanese.
-- `templates/template.html` is currently an exact copy of the sample. It becomes a
-  Jinja2 template in Stage 5. The untouched original stays in `docs/reference/`.
-
+- **Template:** `templates/template.html` is the sample turned into a Jinja2 template
+  (autoescaping on, strict variables). The untouched original stays in `docs/reference/`.
 - **Data model** (Stage 3): `BlogEntry` holds the title, the Japan-time date, the
   slug and an ordered list of `TextBlock` (sanitized HTML) / `ImageBlock` (image URL),
   plus `Comment`s and user-facing `warnings`. Sanitizing uses an allowlist: unknown
   tags are unwrapped, so text is never lost. Comment times are stored in UTC and
   converted to local time only when displayed.
 
-## 5. Open issues for later stages
-
-- ✅ **Same-date file names** — resolved in Stage 4 by the collision rule (item 1).
-- ✅ **Images inside tables** — rewritten by `localize_images` in Stage 4.
-- **Error handling (Stage 8):** every failure ends in a bilingual message or a warning,
+- **Settings** (Stage 6): `%APPDATA%/HatenaBlogConverter/settings.json` stores only the
+  last output folder. A corrupt file is renamed to `settings.json.bad` and defaults are
+  used; a file with a byte-order mark (Notepad, PowerShell 5) is accepted; a saved
+  folder that no longer exists counts as unset (the GUI asks again).
+- **GUI threading** (Stage 7): fetching and saving run on worker threads that only put
+  messages on a queue; the main thread applies them every 100 ms. One conversion at
+  a time.
+- **Error handling** (Stage 8): every failure ends in a bilingual message or a warning,
   never a raw Python error. HTTP 401/403 suggest a private blog, 404/410 a deleted
   entry, 429 and 5xx suggest retrying later. Malformed dates fall back to the URL date;
   malformed comment data becomes a warning. Paths are kept under Windows' 260-character
   limit (clear error; image names shortened to fit). `data:` images are not downloaded.
-  Manual checks: `docs/manual-test-checklist.md`.
-- **Tk in the venv (Stage 7):** with Python 3.13.0, Tk fails inside the virtual
-  environment ("Can't find a usable init.tcl"); the base install works. Workaround:
-  set `TCL_LIBRARY` / `TK_LIBRARY` (see README). Fix before Stage 9: update Python
-  3.13 to the latest patch release and recreate `.venv`, because PyInstaller must
-  find Tcl/Tk to bundle it.
-- **Settings (Stage 6):** `%APPDATA%/HatenaBlogConverter/settings.json` stores only the
-  last output folder. A corrupt file is renamed to `settings.json.bad` and defaults are
-  used; a saved folder that no longer exists counts as unset (the GUI asks again).
-- ✅ **Source meta tag** — written into every page by the Stage 5 template.
-- ✅ **Table borders — RESOLVED (2026-12-02).** Hatena draws them with its own CSS,
-  which is not copied. The sanitizer now adds `border="1"` to every article table
-  (plain HTML 4.01); checked in headless Edge.
+  Pages and image folders are written to temporary names first and swapped in at the end.
+- **Packaging** (Stage 9): `HatenaBlogConverter.spec` builds one windowed `.exe`
+  (~15 MB, no UPX, because UPX-packed files trigger antivirus more often). The template
+  is bundled as data. Unexpected errors are shown in a message box, since the exe has
+  no console.
+
+## 5. Known limitations and notes
+
 - **Failed image downloads** keep their online address (shown when online) and are
   reported as warnings.
+- **Navigation links** 前へ / 次へ are `href="#"` placeholders to be filled in by hand.
+- **Comments:** at most 100 per entry (a warning says so if there are more). The comment
+  endpoint is undocumented; if Hatena changes it, pages are still produced without
+  comments and a warning is shown.
+- **Hatena users' display names** are not fetched; their `id:` is shown.
+- **One rare failure window:** if writing the page fails right after the images were
+  saved (e.g. the disk fills at that moment), converting again repairs it (the tool
+  detects the image folder and asks to overwrite).
+- **A stalled server** costs up to 30 seconds per image before that image is skipped.
+- **The exe is not code-signed:** SmartScreen may warn on first start. Windows 11 only
+  was tested; Windows 10 is expected to work.
+- **Python 3.13.0 must not be used** for development: Tk cannot start inside a virtual
+  environment. Fixed by updating to 3.13.17 (2026-12-02).
+- **Flaky Tk start in tests on the development machine:** Tk occasionally fails to read
+  one of its own files during pytest runs (also on 3.13.17), apparently outside
+  interference such as antivirus scanning. Never seen when starting the app; the GUI
+  test fixture retries up to five times.
+- **Manual checks** before handing out a build: `docs/manual-test-checklist.md`.
 
 ## 6. Stages
 
@@ -176,6 +192,6 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 | 5 | HTML template conversion (`converter.py`) | ✅ Done |
 | 6 | Persistent settings (`settings.py`) | ✅ Done |
 | 7 | Tkinter GUI (`gui.py`) | ✅ Done |
-| 8 | Testing and error handling | ✅ Done (awaiting approval) |
-| 9 | PyInstaller packaging | ⏳ |
-| 10 | Documentation and final review | ⏳ |
+| 8 | Testing and error handling | ✅ Done |
+| 9 | PyInstaller packaging | ✅ Done |
+| 10 | Documentation and final review | ✅ Done (awaiting approval) |

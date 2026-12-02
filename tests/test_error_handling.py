@@ -1,11 +1,10 @@
-"""Stage 8 tests: failure paths and unusual input.
+"""Failure paths and unusual input.
 
 Each test checks that a problem ends in a clear, bilingual message (or a
 warning) and that no half-written output is left behind.
 """
 
 from datetime import date
-from pathlib import Path
 
 import pytest
 import requests

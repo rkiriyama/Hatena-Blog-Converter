@@ -1,4 +1,4 @@
-"""Stage 4 tests: output naming, image downloads and image link rewriting.
+"""Output naming, image downloads and image link rewriting.
 
 Every test writes into pytest's ``tmp_path`` (a fresh temporary folder) and
 uses a fake session, so nothing touches the network or the real output.

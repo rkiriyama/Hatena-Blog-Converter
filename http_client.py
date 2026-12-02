@@ -23,7 +23,7 @@ from requests.adapters import HTTPAdapter
 
 # A generic identifier for our client. It deliberately contains no personal
 # information about the user.
-USER_AGENT = "HatenaBlogConverter/0.1 (+offline archiving tool)"
+USER_AGENT = "HatenaBlogConverter/1.0 (+offline archiving tool)"
 
 # Seconds to wait for the connection to be established / for data to arrive.
 DEFAULT_TIMEOUT = (10, 30)

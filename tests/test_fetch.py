@@ -1,4 +1,4 @@
-"""Stage 2 tests: URL validation, page retrieval and the documented selectors.
+"""URL validation, page retrieval and the documented selectors.
 
 No test touches the network. ``fetch_html`` accepts a session object, so we
 pass a small fake whose ``get`` returns a prepared response or raises the

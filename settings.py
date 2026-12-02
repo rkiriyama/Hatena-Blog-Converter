@@ -15,7 +15,7 @@ corrupt file is renamed to ``settings.json.bad`` (kept for inspection) before
 the defaults are used. Saving can fail (for example, a full disk); it raises
 :class:`SettingsError` with a message for the user.
 
-Typical use (Stage 7)::
+Typical use (as in gui.py)::
 
     settings = load_settings()
     folder = settings.usable_output_dir()   # None -> ask the user to choose
@@ -85,7 +85,9 @@ def load_settings(path: Path | None = None) -> Settings:
     """Read the settings; return the defaults if there are none or they are broken."""
     path = path or settings_path()
     try:
-        text = path.read_text(encoding="utf-8")
+        # "utf-8-sig" also accepts a leading byte-order mark, which Notepad and
+        # PowerShell 5 add when a user edits or creates the file by hand.
+        text = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         return Settings()  # first run
     except (OSError, UnicodeDecodeError):

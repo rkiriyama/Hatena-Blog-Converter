@@ -3,9 +3,9 @@
 Pipeline::
 
     scrape_entry(url)
-      ├─ fetch_html(url)            download the entry page          (Stage 2)
-      ├─ parse_entry(html, url)     page  -> BlogEntry (no comments) (Stage 3)
-      └─ fetch_comments(...)        comment API -> list[Comment]     (Stage 3)
+      ├─ fetch_html(url)            download the entry page
+      ├─ parse_entry(html, url)     page  -> BlogEntry (no comments)
+      └─ fetch_comments(...)        comment API -> list[Comment]
 
 The HTML structure this module relies on is documented in
 ``docs/html-analysis.md``. Content decisions (what formatting is kept, comment
@@ -140,7 +140,7 @@ class BlogEntry:
 
 
 # ---------------------------------------------------------------------------
-# Retrieval (Stage 2)
+# Retrieval
 # ---------------------------------------------------------------------------
 def validate_url(url: str) -> str:
     """Check that ``url`` looks like a Hatena Blog entry and return it cleaned up.

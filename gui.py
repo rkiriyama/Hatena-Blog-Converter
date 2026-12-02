@@ -75,9 +75,11 @@ class SaveAsDialog(tk.Toplevel):
 
         frame = ttk.Frame(self, padding=PAD * 2)
         frame.grid(sticky="nsew")
-        ttk.Label(frame, text=f"記事 / Entry:  {entry.title}").grid(
+        # wraplength keeps long titles and deep folder paths from making the
+        # dialog wider than the screen.
+        ttk.Label(frame, text=f"記事 / Entry:  {entry.title}", wraplength=560).grid(
             row=0, column=0, columnspan=2, sticky="w")
-        ttk.Label(frame, text=f"保存先 / Folder:  {folder}").grid(
+        ttk.Label(frame, text=f"保存先 / Folder:  {folder}", wraplength=560).grid(
             row=1, column=0, columnspan=2, sticky="w", pady=(PAD // 2, PAD))
 
         ttk.Label(frame, text="ファイル名 / File name:").grid(row=2, column=0, sticky="w")
@@ -388,7 +390,17 @@ class App:
         self._set_busy(False, status)
 
 
+def _report_unexpected_error(exc_type, exc, tb) -> None:
+    """Show errors from button handlers in a message box.
+
+    Tkinter normally prints them to the console, which the packaged .exe
+    does not have, so they would otherwise disappear silently.
+    """
+    messagebox.showerror(APP_TITLE, _error_text(exc))
+
+
 def main() -> None:
     root = tk.Tk()
+    root.report_callback_exception = _report_unexpected_error
     App(root)
     root.mainloop()

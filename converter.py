@@ -1,6 +1,6 @@
 """Render an extracted entry into the HTML template and save the page.
 
-The whole conversion, step by step (the GUI in Stage 7 calls the same functions)::
+The whole conversion, step by step (this is what gui.py does)::
 
     entry = scrape_entry(url)                         # scraper.py: page + comments
     plan = plan_output(entry, output_root)            # downloader.py: suggested name
@@ -8,9 +8,6 @@ The whole conversion, step by step (the GUI in Stage 7 calls the same functions)
     if plan.already_exists:                           # ask "overwrite or cancel" first
         ...
     result = save_entry(entry, plan, overwrite=True)  # images + page
-
-:func:`convert_url` does all of this with the suggested name, for scripts
-and manual testing.
 """
 
 from __future__ import annotations
@@ -30,10 +27,8 @@ from downloader import (
     OutputPlan,
     download_images,
     localize_images,
-    plan_output,
 )
-from http_client import create_session
-from scraper import BlogEntry, ImageBlock, scrape_entry
+from scraper import BlogEntry, ImageBlock
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 TEMPLATE_NAME = "template.html"
@@ -153,24 +148,3 @@ def save_entry(
         images_total=images_total,
         warnings=list(entry.warnings),
     )
-
-
-def convert_url(
-    url: str,
-    output_root: Path,
-    overwrite: bool = False,
-    session: requests.Session | None = None,
-    progress: Callable[[int, int], None] | None = None,
-) -> ConversionResult:
-    """Convert one entry using the suggested file name (no questions asked).
-
-    Raises:
-        ScraperError: if the entry cannot be fetched or read.
-        OutputExistsError: if this entry was converted here before and
-            ``overwrite`` is False.
-        OutputError: if the output folder cannot be used.
-    """
-    session = session or create_session()
-    entry = scrape_entry(url, session=session)
-    plan = plan_output(entry, output_root)
-    return save_entry(entry, plan, session=session, overwrite=overwrite, progress=progress)

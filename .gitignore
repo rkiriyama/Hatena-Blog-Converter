@@ -228,5 +228,6 @@ output/
 # Editor settings
 .vscode/
 .idea/
-# NOTE: "*.spec" is ignored above (GitHub default). In Stage 9 we will add an
-# exception for the project's PyInstaller spec file so builds are reproducible.
+# "*.spec" is ignored above (GitHub default), but the project's own PyInstaller
+# spec file is part of the source: it makes builds reproducible.
+!HatenaBlogConverter.spec

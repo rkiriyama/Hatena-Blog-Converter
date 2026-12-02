@@ -1,4 +1,4 @@
-"""Stage 1 smoke tests: the development environment is usable.
+"""Smoke tests: the development environment is usable.
 
 These tests do not exercise application behaviour; they only confirm that
 the dependencies, project modules and template resource are in place.

@@ -1,4 +1,4 @@
-"""Stage 5 tests: rendering the page template and saving a converted entry.
+"""Rendering the page template and saving a converted entry.
 
 Rendering tests use the saved fixtures; saving tests write into pytest's
 ``tmp_path`` and use a fake session, so nothing touches the network.
@@ -11,9 +11,17 @@ from pathlib import Path
 import pytest
 import requests
 
-from converter import convert_url, render_page, save_entry, write_page
+from converter import render_page, save_entry, write_page
 from downloader import OutputExistsError, plan_for_name, plan_output, read_source_url
-from scraper import BlogEntry, Comment, ImageBlock, TextBlock, parse_comments, parse_entry
+from scraper import (
+    BlogEntry,
+    Comment,
+    ImageBlock,
+    TextBlock,
+    parse_comments,
+    parse_entry,
+    scrape_entry,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 BLOG = "https://skiri251.hatenablog.com"
@@ -252,10 +260,12 @@ def test_write_page_replaces_old_file_and_leaves_no_temp(tmp_path):
     assert [p.name for p in tmp_path.iterdir()] == ["index.html"]
 
 
-def test_convert_url_runs_the_whole_pipeline(output_root):
+def test_whole_pipeline_as_the_gui_runs_it(output_root):
+    """Fetch -> suggested name -> save, with one shared session, as in gui.py."""
     session = FakeSession(page=read("sample_entry.html"))
 
-    result = convert_url(SAMPLE_URL, output_root, session=session)
+    entry = scrape_entry(SAMPLE_URL, session=session)
+    result = save_entry(entry, plan_output(entry, output_root), session=session)
 
     assert result.html_path.name == "index01-01_1.html"
     assert result.images_saved == 2

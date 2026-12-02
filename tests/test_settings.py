@@ -1,4 +1,4 @@
-"""Stage 6 tests: persistent settings.
+"""Persistent settings.
 
 Every test uses a settings file inside pytest's ``tmp_path``; the real
 %APPDATA% file is never touched.
@@ -59,6 +59,14 @@ def test_corrupt_file_gives_defaults_and_is_kept_aside(path, content):
     assert load_settings(path) == Settings()
     assert not path.exists()
     assert path.with_name("settings.json.bad").read_bytes() == content
+
+
+def test_file_with_byte_order_mark_is_accepted(path):
+    # Notepad and PowerShell 5 ("Out-File -Encoding utf8") write a BOM first.
+    path.parent.mkdir()
+    path.write_bytes(b"\xef\xbb\xbf" + '{"output_dir": "D:\\\\ブログ"}'.encode("utf-8"))
+    assert load_settings(path).output_dir == "D:\\ブログ"
+    assert path.exists()  # not set aside as corrupt
 
 
 def test_unknown_keys_are_ignored(path):

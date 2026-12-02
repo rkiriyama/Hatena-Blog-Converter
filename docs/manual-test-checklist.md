@@ -2,7 +2,7 @@
 
 Automated tests (`python -m pytest`) cover the logic with fake network
 responses. This checklist covers what only a person at the real window can
-check. Run it before a release (Stage 9 and later, on the `.exe` as well).
+check. Run it with the built `.exe` before handing out a new version.
 
 Test entries (blog `skiri251`):
 

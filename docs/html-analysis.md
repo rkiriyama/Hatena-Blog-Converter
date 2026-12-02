@@ -9,6 +9,7 @@ Analysed 2026-12-02 against the sample entry and the 30 most recent entries of
 | `sample_entry.html` | 2026/01/01/000000_1 | The specification's sample: 2 images, Japanese text |
 | `entry_with_embeds.html` | 2026/11/22/050000 | 10 images, 2 YouTube iframes, styled spans |
 | `entry_with_table.html` | 2026/11/02/050000 | 13 images, `<table>`, `<hr>` |
+| `entry_with_comments.html` | 2026/11/03/050000 | 15 images; its 6 comments are in `comments_api_response.json` |
 
 ## Page retrieval
 

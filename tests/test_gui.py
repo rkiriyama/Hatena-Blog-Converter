@@ -1,4 +1,4 @@
-"""Stage 7 tests: the GUI workflow.
+"""The GUI workflow.
 
 A real (hidden) Tk window is used, but the network steps (``scrape_entry``,
 ``save_entry``), the dialogs and the worker thread are replaced, so each
@@ -9,13 +9,11 @@ in one test that uses a real worker thread.
 import threading
 import tkinter as tk
 from datetime import date
-from pathlib import Path
 
 import pytest
 
 import gui
 from converter import ConversionResult
-from downloader import plan_for_name
 from scraper import BlogEntry, FetchError
 from settings import Settings, load_settings, save_settings
 
@@ -30,9 +28,11 @@ def make_entry():
 @pytest.fixture
 def root():
     # On the development machine, Tk's start-up occasionally fails to read one
-    # of its own script files during the test run ("couldn't read file ...
-    # No error"); it never happened in 40 plain starts outside pytest. A few
-    # retries keep the tests reliable; a real absence of Tk still skips.
+    # of its own script files during test runs ("couldn't read file ... No
+    # error"), on Python 3.13.17 too. The files exist; it looks like outside
+    # interference with file reads (antivirus scanning). It was never seen when
+    # starting the app itself. A few retries keep the tests reliable; a real
+    # absence of Tk (no display, broken install) still skips.
     for attempt in range(5):
         try:
             window = tk.Tk()

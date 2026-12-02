@@ -1,4 +1,4 @@
-"""Stage 3 tests: extracting a structured BlogEntry from pages and comments.
+"""Extracting a structured BlogEntry from pages and comments.
 
 The real-page tests use the saved fixtures in tests/fixtures/. The sanitizer
 tests use tiny hand-written HTML so each rule is checked in isolation.
