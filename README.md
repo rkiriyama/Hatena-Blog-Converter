@@ -2,8 +2,7 @@
 
 A Windows desktop application that converts Hatena Blog entries into clean, formatted HTML files and downloads their images to a user-selected directory for offline viewing.
 
-> **Status:** Stage 6 (persistent settings) complete. Entries can be converted from the
-> command line with the developer tool below. The GUI is not implemented yet.
+> **Status:** Stage 7 (Tkinter GUI) complete: `python main.py` opens the converter window.
 > See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the roadmap and open questions.
 
 ## Requirements
@@ -29,6 +28,19 @@ interpreter directly: `.\.venv\Scripts\python.exe`.
 
 ```powershell
 python main.py
+```
+
+Paste an entry URL, choose the output folder (remembered for next time) and click
+**変換 / Convert**. After the entry is fetched, a dialog shows the suggested file name,
+which you can change. If the name is already used, you are asked whether to overwrite.
+
+**Python 3.13.0 only:** Tk does not start inside the virtual environment
+("Can't find a usable init.tcl"). Updating Python 3.13 to the latest patch release and
+recreating `.venv` fixes it. Until then, set the paths in the same PowerShell window:
+
+```powershell
+$env:TCL_LIBRARY = "$env:LOCALAPPDATA\Programs\Python\Python313\tcl\tcl8.6"
+$env:TK_LIBRARY  = "$env:LOCALAPPDATA\Programs\Python\Python313\tcl\tk8.6"
 ```
 
 ## Inspecting an entry (temporary developer tool)

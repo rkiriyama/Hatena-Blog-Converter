@@ -1,13 +1,24 @@
-"""Application entry point.
+"""Application entry point: start the Tkinter GUI."""
 
-The GUI is wired up in Stage 7. Until then this module only reports that
-the application is not yet implemented.
-"""
+import ctypes
+import sys
+
+
+def _enable_sharp_text() -> None:
+    """Ask Windows not to blur the window on high-DPI (scaled) screens."""
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)  # system DPI aware
+        except (AttributeError, OSError):
+            pass  # older Windows: the window is just slightly blurry
 
 
 def main() -> None:
     """Start the application."""
-    print("Hatena Blog Converter: not implemented yet (see PROJECT_PLAN.md).")
+    _enable_sharp_text()
+    import gui  # imported here so the DPI setting applies before Tk starts
+
+    gui.main()
 
 
 if __name__ == "__main__":

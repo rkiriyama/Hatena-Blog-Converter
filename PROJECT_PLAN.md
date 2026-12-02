@@ -144,6 +144,11 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 
 - ✅ **Same-date file names** — resolved in Stage 4 by the collision rule (item 1).
 - ✅ **Images inside tables** — rewritten by `localize_images` in Stage 4.
+- **Tk in the venv (Stage 7):** with Python 3.13.0, Tk fails inside the virtual
+  environment ("Can't find a usable init.tcl"); the base install works. Workaround:
+  set `TCL_LIBRARY` / `TK_LIBRARY` (see README). Fix before Stage 9: update Python
+  3.13 to the latest patch release and recreate `.venv`, because PyInstaller must
+  find Tcl/Tk to bundle it.
 - **Settings (Stage 6):** `%APPDATA%/HatenaBlogConverter/settings.json` stores only the
   last output folder. A corrupt file is renamed to `settings.json.bad` and defaults are
   used; a saved folder that no longer exists counts as unset (the GUI asks again).
@@ -163,8 +168,8 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 | 3 | Blog content extraction (`scraper.py`) | ✅ Done |
 | 4 | Image downloading and local files (`downloader.py`) | ✅ Done |
 | 5 | HTML template conversion (`converter.py`) | ✅ Done |
-| 6 | Persistent settings (`settings.py`) | ✅ Done (awaiting approval) |
-| 7 | Tkinter GUI (`gui.py`) | ⏳ |
+| 6 | Persistent settings (`settings.py`) | ✅ Done |
+| 7 | Tkinter GUI (`gui.py`) | ✅ Done (awaiting approval) |
 | 8 | Testing and error handling | ⏳ |
 | 9 | PyInstaller packaging | ⏳ |
 | 10 | Documentation and final review | ⏳ |
