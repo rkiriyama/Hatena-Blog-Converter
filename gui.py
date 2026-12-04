@@ -14,8 +14,17 @@ A conversion has two background steps with a dialog in between::
               -> main thread: "Save as" dialog (+ overwrite question)
               -> thread: save_entry -> ("progress", done, total)... ("done", result)
 
-Only one conversion runs at a time: the controls are disabled while
-``self.busy`` is True.
+Batch Mode (second tab) needs no dialog during the run, so it is one
+background step::
+
+    [Start] -> (main thread: ask once if a hand-made list.html is in the way)
+            -> thread: convert_batch -> ("batch_progress", done, total, url)...
+                                        ("batch_item", item_or_failure, warnings)...
+                                        ("batch_done", result, folder)
+
+Only one conversion runs at a time, in either tab: the controls of both
+tabs are disabled while ``self.busy`` is True. Both tabs share the output
+folder (and its saved setting) and the log area below the tabs.
 """
 
 from __future__ import annotations
@@ -28,6 +37,16 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
+from batch import (
+    BatchError,
+    BatchFailure,
+    BatchItem,
+    BatchResult,
+    UrlList,
+    convert_batch,
+    list_needs_confirmation,
+    read_url_file,
+)
 from converter import ConversionResult, error_message, save_entry
 from downloader import (
     InvalidNameError,
@@ -124,12 +143,18 @@ class App:
         self.settings = load_settings(settings_file)
         self.busy = False
         self.last_result: ConversionResult | None = None
+        self.last_batch: BatchResult | None = None
+        self.last_batch_folder: Path | None = None
+        self.url_list: UrlList | None = None
         self._messages: queue.Queue = queue.Queue()
         self._session = None  # shared by the fetch and save steps of one conversion
+        self._batch_done_count = 0
+        self._batch_logged_warnings: dict[int, int] = {}  # id(item) -> warnings logged
 
         root.title(APP_TITLE)
-        root.minsize(640, 420)
+        root.minsize(680, 600)
         self._build_widgets()
+        self._status = self.status_var  # status line of the tab that is running
 
         folder = self.settings.usable_output_dir()
         if folder:
@@ -143,12 +168,35 @@ class App:
 
     # -- layout ---------------------------------------------------------------
     def _build_widgets(self) -> None:
-        frame = ttk.Frame(self.root, padding=PAD * 2)
-        frame.grid(sticky="nsew")
+        outer = ttk.Frame(self.root, padding=PAD * 2)
+        outer.grid(sticky="nsew")
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(0, weight=1)
+        outer.columnconfigure(0, weight=1)
+        outer.rowconfigure(1, weight=1)
+
+        self.notebook = ttk.Notebook(outer)
+        self.notebook.grid(row=0, column=0, sticky="ew")
+        single = ttk.Frame(self.notebook, padding=PAD * 2)
+        batch = ttk.Frame(self.notebook, padding=PAD * 2)
+        self.notebook.add(single, text="単一モード / Single Mode")
+        self.notebook.add(batch, text="一括モード / Batch Mode")
+        self.folder_var = tk.StringVar()  # shared by both tabs (one saved setting)
+        self._build_single_tab(single)
+        self._build_batch_tab(batch)
+
+        # One log for both modes, below the tabs.
+        self.log_text = ScrolledText(outer, height=12, wrap="word", state="disabled",
+                                     font="TkDefaultFont")
+        self.log_text.grid(row=1, column=0, sticky="nsew", pady=(PAD, 0))
+        self.log_text.tag_configure("warning", foreground="#b35c00")
+        self.log_text.tag_configure("error", foreground="#c00000")
+        self.log_text.tag_configure("success", foreground="#1a7f37")
+
+        self.url_entry.focus_set()
+
+    def _build_single_tab(self, frame: ttk.Frame) -> None:
         frame.columnconfigure(1, weight=1)
-        frame.rowconfigure(4, weight=1)
 
         ttk.Label(frame, text="記事のURL / Entry URL:").grid(row=0, column=0, sticky="w")
         self.url_var = tk.StringVar()
@@ -158,7 +206,6 @@ class App:
 
         ttk.Label(frame, text="出力フォルダ / Output folder:").grid(
             row=1, column=0, sticky="w", pady=(PAD, 0))
-        self.folder_var = tk.StringVar()
         self.folder_entry = ttk.Entry(frame, textvariable=self.folder_var)
         self.folder_entry.grid(row=1, column=1, sticky="ew", padx=(PAD, 0), pady=(PAD, 0))
         self.browse_button = ttk.Button(frame, text="参照… / Browse…", command=self.on_browse)
@@ -179,14 +226,70 @@ class App:
         ttk.Label(frame, textvariable=self.status_var).grid(
             row=3, column=0, columnspan=3, sticky="w")
 
-        self.log_text = ScrolledText(frame, height=12, wrap="word", state="disabled",
-                                     font="TkDefaultFont")
-        self.log_text.grid(row=4, column=0, columnspan=3, sticky="nsew", pady=(PAD // 2, 0))
-        self.log_text.tag_configure("warning", foreground="#b35c00")
-        self.log_text.tag_configure("error", foreground="#c00000")
-        self.log_text.tag_configure("success", foreground="#1a7f37")
+    def _build_batch_tab(self, frame: ttk.Frame) -> None:
+        frame.columnconfigure(1, weight=1)
 
-        self.url_entry.focus_set()
+        def label(row: int, text: str) -> None:
+            ttk.Label(frame, text=text).grid(row=row, column=0, sticky="w", pady=(PAD // 2, 0))
+
+        def entry(row: int, variable: tk.StringVar) -> ttk.Entry:
+            widget = ttk.Entry(frame, textvariable=variable)
+            widget.grid(row=row, column=1, sticky="ew", padx=(PAD, 0), pady=(PAD // 2, 0))
+            return widget
+
+        label(0, "URLファイル / URL file:")
+        self.url_file_var = tk.StringVar()
+        self.url_file_entry = entry(0, self.url_file_var)
+        self.url_file_entry.bind("<Return>", lambda _: self.load_url_file())
+        self.url_file_button = ttk.Button(frame, text="参照… / Browse…",
+                                          command=self.on_browse_url_file)
+        self.url_file_button.grid(row=0, column=2, padx=(PAD, 0), pady=(PAD // 2, 0))
+        self.url_count_var = tk.StringVar(
+            value="1行に1つのURLを書いたテキストファイル / A text file with one URL per line")
+        ttk.Label(frame, textvariable=self.url_count_var).grid(
+            row=1, column=1, columnspan=2, sticky="w", padx=(PAD, 0))
+
+        label(2, "H2:")
+        self.h2_var = tk.StringVar()
+        self.h2_entry = entry(2, self.h2_var)
+        label(3, "H3:")
+        self.h3_var = tk.StringVar()
+        self.h3_entry = entry(3, self.h3_var)
+        label(4, "一覧のタイトル / List title:")
+        self.list_title_var = tk.StringVar()
+        self.list_title_entry = entry(4, self.list_title_var)
+        ttk.Label(frame, text="任意 / optional").grid(row=4, column=2, sticky="w",
+                                                     padx=(PAD, 0), pady=(PAD // 2, 0))
+
+        label(5, "出力フォルダ / Output folder:")
+        self.batch_folder_entry = entry(5, self.folder_var)
+        self.batch_browse_button = ttk.Button(frame, text="参照… / Browse…",
+                                              command=self.on_browse)
+        self.batch_browse_button.grid(row=5, column=2, padx=(PAD, 0), pady=(PAD // 2, 0))
+
+        actions = ttk.Frame(frame)
+        actions.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(PAD * 2, PAD))
+        actions.columnconfigure(1, weight=1)
+        self.batch_start_button = ttk.Button(actions, text="一括変換開始 / Start",
+                                             command=self.on_batch_start)
+        self.batch_start_button.grid(row=0, column=0)
+        self.batch_progress = ttk.Progressbar(actions, mode="determinate")
+        self.batch_progress.grid(row=0, column=1, sticky="ew", padx=(PAD, 0))
+
+        self.batch_status_var = tk.StringVar(value="待機中 / Ready")
+        ttk.Label(frame, textvariable=self.batch_status_var).grid(
+            row=7, column=0, columnspan=3, sticky="w")
+
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=8, column=0, columnspan=3, sticky="w", pady=(PAD, 0))
+        self.batch_open_folder_button = ttk.Button(
+            buttons, text="出力フォルダを開く / Open Output Folder",
+            command=self.on_open_batch_folder, state="disabled")
+        self.batch_open_folder_button.pack(side="left")
+        self.open_list_button = ttk.Button(
+            buttons, text="一覧を開く / Open Generated List",
+            command=self.on_open_list, state="disabled")
+        self.open_list_button.pack(side="left", padx=(PAD, 0))
 
     # -- small helpers --------------------------------------------------------
     def log(self, text: str, tag: str | None = None) -> None:
@@ -199,9 +302,16 @@ class App:
     def _set_busy(self, busy: bool, status: str) -> None:
         self.busy = busy
         state = "disabled" if busy else "normal"
-        for widget in (self.url_entry, self.folder_entry, self.browse_button, self.convert_button):
+        for widget in (
+            # Single Mode
+            self.url_entry, self.folder_entry, self.browse_button, self.convert_button,
+            # Batch Mode
+            self.url_file_entry, self.url_file_button, self.h2_entry, self.h3_entry,
+            self.list_title_entry, self.batch_folder_entry, self.batch_browse_button,
+            self.batch_start_button,
+        ):
             widget.configure(state=state)
-        self.status_var.set(status)
+        self._status.set(status)
         if not busy:
             if str(self.progress["mode"]) == "indeterminate":
                 self.progress.stop()  # note: stop() also resets the bar to 0
@@ -216,6 +326,13 @@ class App:
             save_settings(self.settings, self.settings_file)
         except SettingsError as exc:
             self.log(str(exc), "warning")  # not fatal: the conversion still works
+
+    def _checked_folder(self) -> Path:
+        """The output folder typed or chosen; raises OutputError if unusable."""
+        folder_text = self.folder_var.get().strip()
+        if not folder_text:
+            raise OutputError("出力フォルダを選択してください。 / Please choose an output folder.")
+        return check_output_root(Path(folder_text))
 
     def _run_in_background(self, target) -> None:
         """Run ``target`` on a worker thread (tests replace this to run it inline)."""
@@ -236,10 +353,7 @@ class App:
             return  # never two conversions at once
         try:
             url = validate_url(self.url_var.get())
-            folder_text = self.folder_var.get().strip()
-            if not folder_text:
-                raise OutputError("出力フォルダを選択してください。 / Please choose an output folder.")
-            folder = check_output_root(Path(folder_text))
+            folder = self._checked_folder()
         except (ScraperError, OutputError) as exc:
             messagebox.showerror(APP_TITLE, str(exc), parent=self.root)
             return
@@ -247,6 +361,7 @@ class App:
         self._remember_folder(folder)
         self.open_button.configure(state="disabled")
         self.last_result = None
+        self._status = self.status_var
         self._set_busy(True, "記事を取得中… / Fetching the entry…")
         self.progress.configure(mode="indeterminate")
         self.progress.start(15)
@@ -265,6 +380,119 @@ class App:
     def on_open_folder(self) -> None:
         if self.last_result:
             os.startfile(self.last_result.html_path.parent)  # Windows: open in Explorer
+
+    # -- Batch Mode actions ---------------------------------------------------
+    def on_browse_url_file(self) -> None:
+        current = self.url_file_var.get().strip()
+        chosen = filedialog.askopenfilename(
+            parent=self.root,
+            initialdir=str(Path(current).parent) if current else None,
+            title="URLファイルを選択 / Choose the URL file",
+            filetypes=[("テキスト / Text", "*.txt"), ("すべて / All files", "*.*")],
+        )
+        if chosen:
+            self.url_file_var.set(str(Path(chosen)))
+            self.load_url_file()
+
+    def load_url_file(self) -> UrlList | None:
+        """Read the URL file, show how many URLs it has and log skipped lines.
+
+        Returns None (after telling the user why) if it cannot be used.
+        """
+        self.url_list = None
+        path_text = self.url_file_var.get().strip()
+        try:
+            if not path_text:
+                raise BatchError("URLファイルを選択してください。 / Please choose the URL file.")
+            urls = read_url_file(Path(path_text))
+        except BatchError as exc:
+            self.url_count_var.set("URLファイルを読めません / The URL file cannot be used")
+            messagebox.showerror(APP_TITLE, str(exc), parent=self.root)
+            return None
+
+        skipped = len(urls.duplicates) + len(urls.invalid)
+        count = f"{len(urls.urls)} 件のURL / {len(urls.urls)} URL(s) loaded"
+        if skipped:
+            count += f"（{skipped} 行スキップ / {skipped} line(s) skipped）"
+        self.url_count_var.set(count)
+        self.log(f"URLファイル / URL file: {path_text} — {count}")
+        for problem in urls.duplicates:
+            self.log(f"重複 / Duplicate, line {problem.line}: {problem.text} — {problem.reason}",
+                     "warning")
+        for problem in urls.invalid:
+            self.log(f"無効 / Invalid, line {problem.line}: {problem.text} — {problem.reason}",
+                     "warning")
+        self.url_list = urls
+        return urls
+
+    def on_batch_start(self) -> None:
+        if self.busy:
+            return  # never two conversions at once
+        urls = self.load_url_file()  # read again: the file may have been edited
+        if urls is None:
+            return
+        try:
+            folder = self._checked_folder()
+        except OutputError as exc:
+            messagebox.showerror(APP_TITLE, str(exc), parent=self.root)
+            return
+
+        replace_list = False
+        if list_needs_confirmation(folder):  # Q4: ask once, before anything is done
+            if not messagebox.askokcancel(
+                APP_TITLE,
+                f"{folder / 'list.html'}\n\n"
+                "この list.html はこのツールで作られたものではありません。\n"
+                "置き換えて一括変換を始めますか？\n\n"
+                "This list.html was not made by this tool.\n"
+                "Replace it and start the batch?\n\n"
+                "OK: 置き換える / replace    キャンセル / Cancel: 中止 / stop",
+                icon="warning",
+                parent=self.root,
+            ):
+                self.log("キャンセルしました。何も変換していません。 / "
+                         "Cancelled; nothing was converted.")
+                return
+            replace_list = True
+
+        self._remember_folder(folder)
+        h2, h3 = self.h2_var.get().strip(), self.h3_var.get().strip()
+        title = self.list_title_var.get().strip()
+        total = len(urls.urls)
+        self.last_batch = None
+        self.last_batch_folder = folder
+        self.batch_open_folder_button.configure(state="disabled")
+        self.open_list_button.configure(state="disabled")
+        self._batch_done_count = 0
+        self._batch_logged_warnings = {}
+        self.batch_progress.configure(maximum=total, value=0)
+        self._status = self.batch_status_var
+        self._set_busy(True, f"一括変換中… / Converting… 0/{total}")
+        self.log(f"一括変換開始 / Batch started: {total} 件 / entries → {folder}")
+
+        def work() -> None:  # worker thread: no widget access here
+            try:
+                result = convert_batch(
+                    urls.urls, folder, h2=h2, h3=h3, title=title, replace_list=replace_list,
+                    progress=lambda done, total, url: self._messages.put(
+                        ("batch_progress", done, total, url)),
+                    # A copy of the warnings: link_pages may add more to the item later.
+                    on_result=lambda outcome: self._messages.put(
+                        ("batch_item", outcome, list(getattr(outcome, "warnings", [])))),
+                )
+                self._messages.put(("batch_done", result, folder))
+            except Exception as exc:  # e.g. the folder vanished before the start
+                self._messages.put(("error", error_message(exc)))
+
+        self._run_in_background(work)
+
+    def on_open_batch_folder(self) -> None:
+        if self.last_batch_folder:
+            os.startfile(self.last_batch_folder)  # Windows: open in Explorer
+
+    def on_open_list(self) -> None:
+        if self.last_batch and self.last_batch.list_path:
+            os.startfile(self.last_batch.list_path)  # opens in the default browser
 
     def on_close(self) -> None:
         if self.busy and not messagebox.askyesno(
@@ -335,6 +563,12 @@ class App:
                 self.status_var.set(f"画像をダウンロード中… / Downloading images… {done}/{total}")
             elif kind == "done":
                 self._on_done(*data)
+            elif kind == "batch_progress":
+                self._on_batch_progress(*data)
+            elif kind == "batch_item":
+                self._on_batch_item(*data)
+            elif kind == "batch_done":
+                self._on_batch_done(*data)
             elif kind == "error":
                 self.log(f"エラー / Error: {data[0]}", "error")
                 self._set_busy(False, "失敗しました / Failed")
@@ -380,6 +614,56 @@ class App:
         self.open_button.configure(state="normal")
         status = "完了 / Done" if not result.warnings else \
             f"完了（注意 {len(result.warnings)} 件） / Done with {len(result.warnings)} warning(s)"
+        self._set_busy(False, status)
+
+    # -- Batch Mode messages (main thread) ------------------------------------
+    def _on_batch_progress(self, done: int, total: int, url: str | None) -> None:
+        if url:
+            self.batch_status_var.set(f"変換中… / Converting… {done + 1}/{total}: {url}")
+
+    def _on_batch_item(self, outcome: BatchItem | BatchFailure, warnings: list[str]) -> None:
+        self._batch_done_count += 1
+        self.batch_progress.configure(value=self._batch_done_count)
+        if isinstance(outcome, BatchFailure):
+            self.log(f"✗ 失敗 / Failed: {outcome.url}\n    {outcome.message}", "error")
+        else:
+            self.log(f"✓ {outcome.html_path.name}  {outcome.title}  "
+                     f"（画像 / images {outcome.images_saved}/{outcome.images_total}）", "success")
+            for warning in warnings:
+                self.log(f"    注意 / Warning: {warning}", "warning")
+            self._batch_logged_warnings[id(outcome)] = len(warnings)
+        if self._batch_done_count == int(self.batch_progress["maximum"]):
+            self.batch_status_var.set("リンクと一覧を作成中… / Linking pages and writing list.html…")
+
+    def _on_batch_done(self, result: BatchResult, folder: Path) -> None:
+        self.last_batch = result
+        ok, failed = len(result.succeeded), len(result.failed)
+        # Warnings added after an item was logged (Prev/Next could not be written).
+        for item in result.succeeded:
+            for warning in item.warnings[self._batch_logged_warnings.get(id(item), 0):]:
+                self.log(f"注意 / Warning ({item.html_path.name}): {warning}", "warning")
+        warnings = sum(len(item.warnings) for item in result.succeeded)
+
+        self.log(f"一括変換終了 / Batch finished: 成功 {ok} 件 / {ok} converted, "
+                 f"失敗 {failed} 件 / {failed} failed", "success" if ok and not failed else
+                 "warning" if ok else "error")
+        if result.list_path:
+            self.log(f"一覧を作成しました / List written: {result.list_path}", "success")
+            self.open_list_button.configure(state="normal")
+        elif result.list_error:
+            self.log(f"一覧 / List: {result.list_error}", "warning")
+        else:
+            self.log("すべて失敗したため list.html は変更していません。 / "
+                     "Every entry failed, so list.html was not changed.", "error")
+        self.batch_open_folder_button.configure(state="normal")
+
+        if not ok:
+            status = "失敗しました / Failed"
+        elif failed or warnings or result.list_error:
+            problems = failed + warnings + (1 if result.list_error else 0)
+            status = f"完了（要確認 {problems} 件） / Done; {problems} problem(s), see the log"
+        else:
+            status = f"完了 / Done: {ok} 件 / pages"
         self._set_busy(False, status)
 
 

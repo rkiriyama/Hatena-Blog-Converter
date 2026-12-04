@@ -279,6 +279,18 @@ replaced silently; nothing is written when every entry failed. A list that is no
 written is reported in `BatchResult.list_error` (pages are kept). **To do in B-6:** add
 `templates/list.html` to the PyInstaller spec's data files.
 
+**Stage B-5 (done):** `gui.App` now has a `ttk.Notebook` with the unchanged Single Mode
+controls and a Batch Mode tab (URL file + Browse + loaded/skipped count, H2, H3,
+optional list title, output folder + Browse, Start, progress bar, status, Open Output
+Folder, Open Generated List). Both tabs share one output-folder variable (one saved
+setting), one log area below the tabs and one `busy` flag (only one conversion at a
+time; both tabs' controls are disabled while it runs). Start re-reads the URL file, asks
+once if a hand-made list.html is in the folder (Cancel = nothing converted), then runs
+`convert_batch` on a worker thread; it reports through the existing message queue
+(`batch_progress`, `batch_item`, `batch_done`), and only the main thread updates widgets.
+The log shows every success/failure as it happens, skipped URL-file lines, pass-2
+warnings and the list result; the status line summarises problems.
+
 ### 7.4 Owner decisions — all approved 2026-12-04 (Q2: option A)
 
 Q1. **Navigation labels.** The spec writes `Prev 前へ` / `Next 次へ`; the current
@@ -317,6 +329,6 @@ Q8. **Pause between entries.** Proposal: 1 second between entries (images of one
 | B-1 | Repository analysis, refactor, plan | ✅ Done |
 | B-2 | Batch conversion engine (`batch.py`) | ✅ Done |
 | B-3 | Previous / Next navigation | ✅ Done |
-| B-4 | `list.html` generation | ✅ Done (awaiting approval) |
-| B-5 | GUI: Single / Batch tabs | ⏳ |
+| B-4 | `list.html` generation | ✅ Done |
+| B-5 | GUI: Single / Batch tabs | ✅ Done (awaiting approval) |
 | B-6 | Testing, packaging, documentation | ⏳ |

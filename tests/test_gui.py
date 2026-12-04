@@ -337,3 +337,228 @@ def test_save_as_dialog_updates_image_folder_label(root, output_root):
     finally:
         if dialog.winfo_exists():
             dialog.destroy()
+
+
+# ==========================================================================
+# Batch Mode tab
+# ==========================================================================
+import functools  # noqa: E402
+
+import batch  # noqa: E402
+from downloader import OutputError  # noqa: E402
+from test_batch import FakeBlog, entry_page, entry_url  # noqa: E402
+
+
+@pytest.fixture
+def blog(monkeypatch):
+    """The real batch engine, talking to an offline fake blog with no pauses."""
+    fake = FakeBlog({})
+    monkeypatch.setattr(gui, "convert_batch", functools.partial(
+        batch.convert_batch, session=fake, sleep=lambda seconds: None))
+    return fake
+
+
+@pytest.fixture
+def ask_ok(monkeypatch):
+    """Record the list.html question; answer with the values in ``answers``."""
+    asked = {"questions": [], "answers": []}
+
+    def askokcancel(title, message, **kwargs):
+        asked["questions"].append(message)
+        return asked["answers"].pop(0)
+
+    monkeypatch.setattr(gui.messagebox, "askokcancel", askokcancel)
+    return asked
+
+
+def url_file(tmp_path, *lines):
+    path = tmp_path / "記事 一覧.txt"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def add_pages(fake, *days, missing=()):
+    """Serve entries for these November days; return their URLs in that order."""
+    urls = [entry_url(2026, 11, d) for d in days]
+    for url, day in zip(urls, days):
+        if day not in missing:
+            fake.pages[url] = entry_page(f"記事{day}", 2026, 11, day)
+    return urls
+
+
+def start_batch(app, path, folder, h2="", h3="", title=""):
+    app.url_file_var.set(str(path))
+    app.folder_var.set(str(folder))
+    app.h2_var.set(h2)
+    app.h3_var.set(h3)
+    app.list_title_var.set(title)
+    app.on_batch_start()
+    app.process_messages()
+
+
+def test_window_has_single_and_batch_tabs_sharing_the_folder(make_app):
+    app = make_app()
+    tabs = [app.notebook.tab(t, "text") for t in app.notebook.tabs()]
+    assert tabs == ["単一モード / Single Mode", "一括モード / Batch Mode"]
+    assert str(app.batch_folder_entry["textvariable"]) == str(app.folder_entry["textvariable"])
+    assert str(app.open_list_button["state"]) == "disabled"
+
+
+def test_loading_the_url_file_shows_count_and_skipped_lines(make_app, tmp_path):
+    app = make_app()
+    good = entry_url(2026, 11, 1)
+    app.url_file_var.set(str(url_file(tmp_path, "# メモ", good, good + "/", "not a url")))
+
+    urls = app.load_url_file()
+
+    assert urls.urls == [good]
+    assert app.url_count_var.get().startswith("1 件のURL / 1 URL(s) loaded")
+    assert "2 line(s) skipped" in app.url_count_var.get()
+    log = log_text(app)
+    assert "Duplicate, line 3" in log and "Invalid, line 4" in log
+
+
+@pytest.mark.parametrize("name", ["", "ない.txt"])
+def test_unusable_url_file_is_rejected_before_starting(make_app, tmp_path, output_root,
+                                                       dialogs, blog, name):
+    app = make_app()
+    start_batch(app, tmp_path / name if name else "", output_root)  # "" = nothing chosen
+    assert dialogs["errors"] and not app.busy
+    assert blog.requested == [] and app.last_batch is None
+
+
+def test_bad_folder_is_rejected_before_the_batch(make_app, tmp_path, dialogs, blog):
+    app = make_app()
+    path = url_file(tmp_path, *add_pages(blog, 1))
+    start_batch(app, path, tmp_path / "missing")
+    assert "does not exist" in dialogs["errors"][0]
+    assert blog.requested == []
+
+
+def test_successful_batch(make_app, tmp_path, output_root, blog):
+    app = make_app()
+    path = url_file(tmp_path, *add_pages(blog, 1, 2))
+
+    start_batch(app, path, output_root, h2="ツーリング", h3="2026年")
+
+    result = app.last_batch
+    assert [i.html_path.name for i in result.succeeded] == ["index11-01.html", "index11-02.html"]
+    assert result.list_path == output_root / "list.html"
+    assert "<h2>ツーリング</h2>" in result.list_path.read_text(encoding="utf-8")
+    assert not app.busy and app.batch_status_var.get() == "完了 / Done: 2 件 / pages"
+    assert str(app.open_list_button["state"]) == "normal"
+    assert str(app.batch_open_folder_button["state"]) == "normal"
+    assert int(app.batch_progress["value"]) == 2 == int(app.batch_progress["maximum"])
+    log = log_text(app)
+    assert "✓ index11-01.html  記事1" in log and "List written" in log
+    assert load_settings(make_app.settings_file).output_dir == str(output_root)
+    assert app.status_var.get() == "待機中 / Ready"  # the Single Mode tab is untouched
+
+
+def test_failures_are_logged_and_the_rest_converted(make_app, tmp_path, output_root, blog):
+    app = make_app()
+    urls = add_pages(blog, 1, 2, 3, missing=(2,))
+    start_batch(app, url_file(tmp_path, *urls), output_root)
+
+    assert len(app.last_batch.succeeded) == 2
+    assert f"✗ 失敗 / Failed: {urls[1]}" in log_text(app) and "404" in log_text(app)
+    assert "1 problem(s)" in app.batch_status_var.get()
+    assert str(app.open_list_button["state"]) == "normal"
+
+
+def test_every_entry_failing_leaves_no_list(make_app, tmp_path, output_root, blog):
+    app = make_app()
+    start_batch(app, url_file(tmp_path, *add_pages(blog, 1, missing=(1,))), output_root)
+
+    assert app.last_batch.list_path is None
+    assert not (output_root / "list.html").exists()
+    assert "list.html was not changed" in log_text(app)
+    assert app.batch_status_var.get() == "失敗しました / Failed"
+    assert str(app.open_list_button["state"]) == "disabled"
+    assert not app.busy
+
+
+def test_hand_made_list_cancel_converts_nothing(make_app, tmp_path, output_root, blog, ask_ok):
+    (output_root / "list.html").write_text("手作り", encoding="utf-8")
+    ask_ok["answers"] = [False]
+    app = make_app()
+
+    start_batch(app, url_file(tmp_path, *add_pages(blog, 1)), output_root)
+
+    assert len(ask_ok["questions"]) == 1 and "not made by this tool" in ask_ok["questions"][0]
+    assert blog.requested == [] and app.last_batch is None and not app.busy
+    assert (output_root / "list.html").read_text(encoding="utf-8") == "手作り"
+
+
+def test_hand_made_list_ok_replaces_it(make_app, tmp_path, output_root, blog, ask_ok):
+    (output_root / "list.html").write_text("手作り", encoding="utf-8")
+    ask_ok["answers"] = [True]
+    app = make_app()
+
+    start_batch(app, url_file(tmp_path, *add_pages(blog, 1)), output_root)
+
+    assert app.last_batch.list_error is None
+    assert "記事1" in (output_root / "list.html").read_text(encoding="utf-8")
+
+
+def test_tool_made_list_is_replaced_without_asking(make_app, tmp_path, output_root, blog,
+                                                   ask_ok):
+    app = make_app()
+    start_batch(app, url_file(tmp_path, *add_pages(blog, 1)), output_root)
+    start_batch(app, url_file(tmp_path, *add_pages(blog, 2)), output_root)
+    assert ask_ok["questions"] == []
+    assert "index11-02.html" in (output_root / "list.html").read_text(encoding="utf-8")
+
+
+def test_both_tabs_are_locked_while_a_batch_runs(make_app, tmp_path, output_root, blog):
+    app = make_app()
+    pending = []
+    app._run_in_background = pending.append  # keep the batch "running"
+    start_batch(app, url_file(tmp_path, *add_pages(blog, 1)), output_root)
+
+    assert app.busy
+    for widget in (app.convert_button, app.url_entry, app.batch_start_button,
+                   app.url_file_button, app.h2_entry, app.batch_browse_button):
+        assert str(widget["state"]) == "disabled"
+    app.on_batch_start()
+    app.url_var.set(URL)
+    app.on_convert()
+    assert len(pending) == 1  # neither a second batch nor a single conversion started
+
+    pending[0]()
+    app.process_messages()
+    assert not app.busy and str(app.convert_button["state"]) == "normal"
+
+
+def test_link_warning_from_the_second_pass_is_logged(make_app, tmp_path, output_root, blog,
+                                                     monkeypatch):
+    real_write = batch.write_page
+
+    def fail_first_relink(html, path):
+        if path.name == "index11-01.html":
+            raise OutputError("disk full")
+        real_write(html, path)
+
+    monkeypatch.setattr(batch, "write_page", fail_first_relink)
+    app = make_app()
+    start_batch(app, url_file(tmp_path, *add_pages(blog, 1, 2)), output_root)
+
+    assert "Warning (index11-01.html)" in log_text(app) and "disk full" in log_text(app)
+    assert "1 problem(s)" in app.batch_status_var.get()
+
+
+def test_batch_runs_on_a_real_worker_thread(make_app, tmp_path, output_root, blog, root):
+    app = make_app()
+    app._run_in_background = gui.App._run_in_background.__get__(app)  # real threads
+    widget_threads = []
+    original_log = app.log
+    app.log = lambda *a: (widget_threads.append(threading.current_thread()), original_log(*a))
+
+    start_batch(app, url_file(tmp_path, *add_pages(blog, 1, 2)), output_root)
+    for _ in range(300):  # up to ~3 s
+        app.process_messages()
+        if app.last_batch:
+            break
+        root.after(10)
+    assert app.last_batch is not None and len(app.last_batch.succeeded) == 2
+    assert all(t is threading.main_thread() for t in widget_threads)
