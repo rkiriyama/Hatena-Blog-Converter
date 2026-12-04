@@ -58,8 +58,8 @@ def test_page_keeps_sample_layout_and_fixed_links():
     assert '<link href="../res/styles.css" rel=stylesheet>' in html
     assert "<title>THIS IS THE TITLE</title>" in html
     # Navigation: prev/next are placeholders, list/back keep the sample's links.
-    assert html.count('<a href="#">Prev 前へ</a>') == 2
-    assert html.count('<a href="#">Next 次へ</a>') == 2
+    assert html.count('<a href="#">前へ</a>') == 2
+    assert html.count('<a href="#">次へ</a>') == 2
     assert html.count('<a href="list.html">一覧へ</a>') == 2
     assert '<a href="../../../index.html">戻る</a>' in html
 
@@ -76,8 +76,8 @@ def test_batch_options_fill_headings_and_both_navigation_bars():
 
     assert "<h2>ツーリング記録</h2>" in html
     assert "<h3>2026 &lt;秋&gt; &amp; 冬</h3>" in html  # escaped like the title
-    assert html.count('<a href="index10-30.html">Prev 前へ</a>') == 2
-    assert html.count('<a href="index11-01.html">Next 次へ</a>') == 2
+    assert html.count('<a href="index10-30.html">前へ</a>') == 2
+    assert html.count('<a href="index11-01.html">次へ</a>') == 2
     assert html.count('<a href="list.html">一覧へ</a>') == 2
     assert 'href="#"' not in html
 
@@ -90,8 +90,8 @@ def test_missing_neighbour_is_greyed_out_as_in_the_spec(prev_href, next_href,
                                                          grey_prev, grey_next):
     html = render_page(sample_entry(),
                        options=PageOptions(prev_href=prev_href, next_href=next_href))
-    assert html.count('<a ><font color="grey">Prev 前へ</font></a>') == grey_prev
-    assert html.count('<a ><font color="grey">Next 次へ</font></a>') == grey_next
+    assert html.count('<a ><font color="grey">前へ</font></a>') == grey_prev
+    assert html.count('<a ><font color="grey">次へ</font></a>') == grey_next
 
 
 def test_save_entry_passes_page_options(output_root):

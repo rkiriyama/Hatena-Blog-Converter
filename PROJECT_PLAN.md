@@ -162,7 +162,7 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 
 - **Failed image downloads** keep their online address (shown when online) and are
   reported as warnings.
-- **Navigation links** in Single Mode, Prev 前へ / Next 次へ are `href="#"` placeholders
+- **Navigation links** in Single Mode, 前へ / 次へ are `href="#"` placeholders
   to be filled in by hand (Batch Mode fills them in).
 - **Batch Mode:** there is no Cancel button during a run (stopping halfway would leave
   pages without final links and no list; closing the window asks first). Navigation and
@@ -262,7 +262,7 @@ change and are identical. `prev_href`/`next_href = None` renders the spec's grey
 
 **Stage B-2 (done):** `batch.read_url_file` (Q5) and `batch.convert_batch` (pass 1).
 `plan_output(..., year_folder=False)` saves directly into the chosen folder (Q2).
-The labels are now `Prev 前へ` / `Next 次へ` in both modes (Q1). `error_message` moved
+The labels are now `Prev 前へ` / `Next 次へ` in both modes (Q1) — changed to `前へ` / `次へ` (Japanese only) at the client's request, 2026-12-04. `error_message` moved
 from `gui.py` to `converter.py` so both modes word errors alike. Results:
 `BatchResult.succeeded` (`BatchItem`: url, kept `BlogEntry`, page path, image folder,
 image counts, warnings) and `.failed` (`BatchFailure`: url, message), in file order.

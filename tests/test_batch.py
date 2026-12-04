@@ -275,16 +275,16 @@ def test_unusable_output_folder_stops_before_any_request(tmp_path):
 # --------------------------------------------------------------------------
 # Prev/Next navigation (pass 2)
 # --------------------------------------------------------------------------
-GREY_PREV = '<a ><font color="grey">Prev 前へ</font></a>'
-GREY_NEXT = '<a ><font color="grey">Next 次へ</font></a>'
+GREY_PREV = '<a ><font color="grey">前へ</font></a>'
+GREY_NEXT = '<a ><font color="grey">次へ</font></a>'
 
 
 def prev_link(name):
-    return f'<a href="{name}">Prev 前へ</a>'
+    return f'<a href="{name}">前へ</a>'
 
 
 def next_link(name):
-    return f'<a href="{name}">Next 次へ</a>'
+    return f'<a href="{name}">次へ</a>'
 
 
 def nav_of(item):

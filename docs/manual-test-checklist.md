@@ -65,7 +65,7 @@ empty line, one entry again with `http://` and a trailing `/`, the 404 entry
 - [ ] No year folder: pages, `*_files` folders and `list.html` are directly in the folder.
 - [ ] **Open Generated List** opens `list.html` in the browser: title = the H2 text,
       H2/H3 at the top, 4 titles in file order. Each link opens its page.
-- [ ] On the pages: H2/H3 at the top; **Next 次へ / Prev 前へ** walk through all four
+- [ ] On the pages: H2/H3 at the top; **次へ / 前へ** walk through all four
       pages in file order (top and bottom bars); the first Prev and the last Next are
       grey and not clickable; **一覧へ** returns to the list.
 - [ ] **Open Output Folder** opens Explorer.

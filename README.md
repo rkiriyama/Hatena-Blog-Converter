@@ -42,7 +42,7 @@ The program is not code-signed, so the first time Windows may show
   instead, so your other pages are never overwritten.
 - The page follows the site template: it links to `../res/styles.css`, `list.html`
   and `../../../index.html`, so it is meant to be placed inside your existing site.
-  In Single Mode the **Prev 前へ / Next 次へ** links are left as `#` for you to fill
+  In Single Mode the **前へ / 次へ** links are left as `#` for you to fill
   in, and the H2/H3 headings at the top are empty (Batch Mode fills in both).
 - Comments are listed oldest first as `author (date time)`, in this computer's time zone.
 - YouTube and other embedded content becomes a plain link.
@@ -96,7 +96,7 @@ What Batch Mode creates — everything directly in the chosen folder (no year fo
 └── …
 ```
 
-- **Prev 前へ / Next 次へ** link each page to the previous and next *converted* page in
+- **前へ / 次へ** link each page to the previous and next *converted* page in
   the URL file (failed entries are skipped). The first page's Prev and the last page's
   Next are grey and not clickable. The **一覧へ** link on every page opens `list.html`.
 - Two entries from the same day (or the same date in different years) get
