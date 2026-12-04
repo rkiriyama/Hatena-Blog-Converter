@@ -1,3 +1,5 @@
 # Saved web pages used as test fixtures must stay byte-for-byte identical
 # to what the server sent (no CRLF conversion by Git on Windows).
 tests/fixtures/** -text
+# The Batch Mode sample list is kept exactly as supplied (Shift_JIS, CRLF).
+docs/reference/Sample-list.html -text

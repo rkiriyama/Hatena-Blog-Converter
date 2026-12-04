@@ -19,7 +19,7 @@ def test_third_party_and_stdlib_packages_import(package):
 
 @pytest.mark.parametrize(
     "module",
-    ["main", "gui", "scraper", "downloader", "converter", "settings", "http_client"],
+    ["main", "gui", "scraper", "downloader", "converter", "settings", "http_client", "batch"],
 )
 def test_project_modules_import(module):
     importlib.import_module(module)
@@ -30,4 +30,10 @@ def test_template_exists_and_is_utf8_japanese():
     text = template.read_text(encoding="utf-8")
     # Japanese navigation labels must survive a UTF-8 round trip.
     for label in ("前へ", "一覧へ", "次へ", "コメント", "戻る"):
+        assert label in text
+
+
+def test_list_template_exists_and_is_utf8_japanese():
+    text = (PROJECT_ROOT / "templates" / "list.html").read_text(encoding="utf-8")
+    for label in ("一覧", "戻る", "charset=UTF-8"):
         assert label in text

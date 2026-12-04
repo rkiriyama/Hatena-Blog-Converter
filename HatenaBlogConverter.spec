@@ -6,12 +6,13 @@
 #     dist\HatenaBlogConverter.exe
 #
 # At run time PyInstaller unpacks the bundle into a temporary folder
-# (sys._MEIPASS). converter.py finds the template next to its own module,
-# which is that folder, so the template is added as data under "templates".
+# (sys._MEIPASS). converter.py finds the templates next to its own module,
+# which is that folder, so the templates are added as data under "templates".
 
 a = Analysis(
     ["main.py"],
-    datas=[("templates/template.html", "templates")],
+    datas=[("templates/template.html", "templates"),  # every page
+           ("templates/list.html", "templates")],  # Batch Mode list
     # main.py imports gui inside a function (so the DPI setting comes first);
     # listing it here makes sure it is bundled.
     hiddenimports=["gui"],

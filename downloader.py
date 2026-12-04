@@ -167,12 +167,16 @@ def read_source_url(html_path: Path) -> str | None:
     return unescape(match.group(1)) if match else None
 
 
+def entry_key(url: str) -> tuple[str, str]:
+    """What identifies an entry URL: host and path, ignoring http/https and a
+    trailing slash. Used to recognise our own pages and duplicate URLs."""
+    parts = urlsplit(url)
+    return parts.netloc.lower(), parts.path.rstrip("/")
+
+
 def _same_entry(url_a: str | None, url_b: str) -> bool:
     """Compare entry URLs, ignoring http/https and a trailing slash."""
-    if not url_a:
-        return False
-    a, b = urlsplit(url_a), urlsplit(url_b)
-    return (a.netloc.lower(), a.path.rstrip("/")) == (b.netloc.lower(), b.path.rstrip("/"))
+    return bool(url_a) and entry_key(url_a) == entry_key(url_b)
 
 
 def check_output_root(output_root: Path) -> Path:
@@ -260,20 +264,25 @@ def _year_dir(entry: BlogEntry, output_root: Path) -> Path:
     return check_output_root(output_root) / f"{entry.published.year:04d}"
 
 
-def plan_output(entry: BlogEntry, output_root: Path) -> OutputPlan:
+def plan_output(entry: BlogEntry, output_root: Path, year_folder: bool = True) -> OutputPlan:
     """Suggest the page and image-folder names for ``entry``. Nothing is written.
 
     Tries ``index11-03``, then ``index11-03-2``, ``-3``, ... and returns the
     first name that is either unused or already holds *this same entry*.
     A name used by anything else is skipped, so the suggestion never points
     at another page's files.
+
+    Args:
+        year_folder: True (Single Mode) saves into ``<output_root>/<YYYY>/``;
+            False (Batch Mode) saves directly into ``output_root``, so the
+            pages of one batch and their ``list.html`` share one folder.
     """
-    year_dir = _year_dir(entry, output_root)
+    folder = _year_dir(entry, output_root) if year_folder else check_output_root(output_root)
     stem = base_name(entry)
 
     for number in itertools.count(1):
         name = stem if number == 1 else f"{stem}-{number}"
-        plan = _inspect(entry, year_dir, f"index{name}.html")
+        plan = _inspect(entry, folder, f"index{name}.html")
         if plan.existing in (None, Existing.SAME_ENTRY):
             return plan
     raise AssertionError("unreachable")  # itertools.count never ends

@@ -1,8 +1,9 @@
 # Hatena-Blog-Converter
 
-A Windows desktop application that converts a Hatena Blog entry into a clean HTML page,
-based on a fixed template, and downloads its images to a folder of your choice for
-offline viewing.
+A Windows desktop application that converts Hatena Blog entries into clean HTML pages,
+based on a fixed template, and downloads their images to a folder of your choice for
+offline viewing. Convert one entry at a time (**Single Mode**), or a whole list of
+entries at once, linked with Prev/Next and an index page (**Batch Mode**).
 
 ## User guide
 
@@ -13,7 +14,7 @@ Double-click `HatenaBlogConverter.exe`. No installation and no Python are needed
 The program is not code-signed, so the first time Windows may show
 "Windows protected your PC". Click **More info → Run anyway**.
 
-### Converting an entry
+### Converting an entry (Single Mode tab)
 
 1. Paste the entry's address into **記事のURL / Entry URL**, for example
    `https://skiri251.hatenablog.com/entry/2026/11/03/050000`.
@@ -41,7 +42,8 @@ The program is not code-signed, so the first time Windows may show
   instead, so your other pages are never overwritten.
 - The page follows the site template: it links to `../res/styles.css`, `list.html`
   and `../../../index.html`, so it is meant to be placed inside your existing site.
-  The 前へ / 次へ (previous / next) links are left as `#` for you to fill in.
+  In Single Mode the **Prev 前へ / Next 次へ** links are left as `#` for you to fill
+  in, and the H2/H3 headings at the top are empty (Batch Mode fills in both).
 - Comments are listed oldest first as `author (date time)`, in this computer's time zone.
 - YouTube and other embedded content becomes a plain link.
 
@@ -53,6 +55,59 @@ is there (this same entry, another entry, or a page this tool did not create):
 - **はい / Yes** — overwrite it (its image folder is replaced too).
 - **いいえ / No** — go back and choose another name.
 - **キャンセル / Cancel** — stop; nothing is written.
+
+### Converting many entries (Batch Mode tab)
+
+1. Make a **URL file**: a text file saved as **UTF-8** (Notepad's default), one entry
+   address per line, in the order the pages should be linked:
+
+   ```
+   # 2026年 秋のツーリング   ← lines starting with # are notes and are ignored
+   https://skiri251.hatenablog.com/entry/2026/11/02/050000
+   https://skiri251.hatenablog.com/entry/2026/11/03/050000
+
+   https://skiri251.hatenablog.com/entry/2026/11/22/050000
+   ```
+
+   Empty lines and spaces are ignored. A URL that appears twice is converted once
+   (at its first position); lines that are not entry addresses are skipped. Both are
+   listed in the log with their line number.
+2. In the **一括モード / Batch Mode** tab, choose the file with **参照… / Browse…**. The
+   number of URLs found is shown under it.
+3. Type the **H2** and **H3** texts written at the top of every page and of the list.
+   **一覧のタイトル / List title** is optional: when empty, the H2 text is used (else
+   H3, else 一覧).
+4. Choose the **出力フォルダ / Output folder** (shared with the Single Mode tab).
+5. Click **一括変換開始 / Start**. The entries are converted one by one (with a short
+   pause between them, to be gentle with the blog); the log shows ✓ or ✗ for each.
+   An entry that fails is reported and skipped; the others continue.
+6. At the end, **一覧を開く / Open Generated List** opens `list.html` in your browser
+   and **出力フォルダを開く / Open Output Folder** opens the folder in Explorer.
+
+What Batch Mode creates — everything directly in the chosen folder (no year folder):
+
+```
+<output folder>/
+├── list.html             ← links to every page of this batch, in file order
+├── index11-02.html       ← Prev/Next link the pages in file order
+├── 11-02_files/
+├── index11-03.html
+├── 11-03_files/
+└── …
+```
+
+- **Prev 前へ / Next 次へ** link each page to the previous and next *converted* page in
+  the URL file (failed entries are skipped). The first page's Prev and the last page's
+  Next are grey and not clickable. The **一覧へ** link on every page opens `list.html`.
+- Two entries from the same day (or the same date in different years) get
+  `index11-03.html` and `index11-03-2.html`.
+- Running the same batch again **updates** its pages without asking. Pages this tool did
+  not make for that URL are never overwritten (a `-2` name is used instead).
+- `list.html` lists **only the current batch**. A `list.html` made by this tool is
+  replaced without asking; if the folder has a `list.html` made some other way, you are
+  asked once before the batch starts (**OK** replaces it, **キャンセル / Cancel** stops
+  without converting anything). If every entry fails, `list.html` is left as it was.
+- Only one conversion runs at a time; both tabs are locked while one is running.
 
 ### Messages
 
@@ -121,12 +176,19 @@ with the `.exe`.
 ### How it works
 
 ```
-main.py ── gui.py ──┬─ scraper.py     fetch the entry page + comments → BlogEntry
+main.py ── gui.py ──┬─ batch.py       Batch Mode: URL file, run the list, link pages, list.html
+                    ├─ scraper.py     fetch the entry page + comments → BlogEntry
                     ├─ downloader.py  choose file names, download images, rewrite <img>
-                    ├─ converter.py   fill templates/template.html (Jinja2), write the page
+                    ├─ converter.py   fill the Jinja2 templates, write the pages
                     └─ settings.py    remember the output folder
             http_client.py: one HTTPS session (Windows certificate store, timeouts)
 ```
+
+Both modes use the same steps per entry (`scrape_entry` → `plan_output` →
+`save_entry`); Batch Mode only skips the Save-as dialog. It works in two passes: pass 1
+converts every entry (pages get grey Prev/Next); pass 2 writes the successful pages again
+from the data kept in memory, with the real Prev/Next links, and then writes
+`list.html` — nothing is downloaded twice.
 
 Comments are not in the entry's HTML; they come from Hatena's internal comment API.
 Details of the page structure are in [docs/html-analysis.md](docs/html-analysis.md);
@@ -137,17 +199,19 @@ all design decisions are recorded in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 ```
 Hatena-Blog-Converter/
 ├── main.py                   # Entry point (starts the GUI)
-├── gui.py                    # Tkinter window, Save-as dialog, worker threads
+├── gui.py                    # Tkinter window (Single/Batch tabs), Save-as dialog, threads
+├── batch.py                  # Batch Mode engine (URL file, navigation, list.html)
 ├── scraper.py                # Fetch and parse a Hatena Blog entry
 ├── downloader.py             # Output names, image downloads, <img> rewriting
 ├── converter.py              # Render the HTML template (Jinja2) and save the page
 ├── settings.py               # Last output folder (JSON in %APPDATA%)
 ├── http_client.py            # Shared HTTPS session
 ├── templates/template.html   # Output page template
+├── templates/list.html       # Batch Mode list template
 ├── HatenaBlogConverter.spec  # PyInstaller build recipe
 ├── tests/                    # Pytest suite (fixtures/ holds saved pages)
 ├── docs/                     # html-analysis.md, manual-test-checklist.md,
-│                             # reference/ = original specification and template
+│                             # reference/ = original specifications and samples
 ├── requirements.txt
 ├── pytest.ini
 └── PROJECT_PLAN.md           # Requirements, decisions, limitations, stages

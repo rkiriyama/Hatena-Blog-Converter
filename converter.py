@@ -28,10 +28,11 @@ from downloader import (
     download_images,
     localize_images,
 )
-from scraper import BlogEntry, ImageBlock
+from scraper import BlogEntry, ImageBlock, ScraperError
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 TEMPLATE_NAME = "template.html"
+LIST_TEMPLATE_NAME = "list.html"  # Batch Mode archive list
 COMMENT_TIME_FORMAT = "%Y/%m/%d %H:%M"
 
 _environment = Environment(
@@ -40,6 +41,22 @@ _environment = Environment(
     undefined=StrictUndefined,  # a misspelt variable is an error, not empty text
     keep_trailing_newline=True,
 )
+
+
+@dataclass
+class PageOptions:
+    """Page parts that differ between Single Mode and Batch Mode.
+
+    The defaults give the Single Mode page: empty headings and placeholder
+    navigation (``href="#"``). Batch Mode fills in the headings and the
+    neighbouring pages; ``None`` means "no neighbour", which the template
+    shows as a greyed-out, unlinked label.
+    """
+
+    h2: str = ""
+    h3: str = ""
+    prev_href: str | None = "#"
+    next_href: str | None = "#"
 
 
 @dataclass
@@ -52,6 +69,16 @@ class ConversionResult:
     warnings: list[str] = field(default_factory=list)
 
 
+def error_message(exc: Exception) -> str:
+    """User-facing text for an exception raised during a conversion.
+
+    Shared by Single Mode and Batch Mode so both word errors the same way.
+    """
+    if isinstance(exc, (ScraperError, OutputError)):
+        return str(exc)  # these messages are already written for the user
+    return f"予期しないエラーが発生しました。 / Unexpected error: {exc!r}"
+
+
 # ---------------------------------------------------------------------------
 # Rendering
 # ---------------------------------------------------------------------------
@@ -60,13 +87,17 @@ def _comment_html(html: str) -> str:
     return html if html.lstrip().startswith("<p") else f"<p>{html}</p>"
 
 
-def render_page(entry: BlogEntry, timezone: tzinfo | None = None) -> str:
+def render_page(
+    entry: BlogEntry, timezone: tzinfo | None = None, options: PageOptions | None = None
+) -> str:
     """Return the complete HTML page for ``entry``.
 
     Args:
         timezone: zone for comment times; ``None`` means this computer's
             local time zone (the approved behaviour). Tests pass a fixed one.
+        options: headings and navigation links; ``None`` means Single Mode.
     """
+    options = options or PageOptions()
     blocks = list(entry.blocks)
     # The sample shows the title and the first paragraphs in the same table cell.
     first_text = None
@@ -77,6 +108,10 @@ def render_page(entry: BlogEntry, timezone: tzinfo | None = None) -> str:
     return template.render(
         source_url=entry.url,
         title=entry.title,
+        h2=options.h2,
+        h3=options.h3,
+        prev_href=options.prev_href,
+        next_href=options.next_href,
         first_text=first_text,
         blocks=[
             {"kind": "image", "src": b.src} if isinstance(b, ImageBlock)
@@ -91,6 +126,21 @@ def render_page(entry: BlogEntry, timezone: tzinfo | None = None) -> str:
             }
             for c in entry.comments
         ],
+    )
+
+
+def render_list(title: str, h2: str, h3: str, pages: list[tuple[str, str]]) -> str:
+    """Return the HTML of the Batch Mode list page.
+
+    ``pages`` holds ``(href, page title)`` pairs in the order they are listed.
+    All text is escaped by the template.
+    """
+    template = _environment.get_template(LIST_TEMPLATE_NAME)
+    return template.render(
+        title=title,
+        h2=h2,
+        h3=h3,
+        pages=[{"href": href, "title": page_title} for href, page_title in pages],
     )
 
 
@@ -123,12 +173,14 @@ def save_entry(
     session: requests.Session | None = None,
     overwrite: bool = False,
     progress: Callable[[int, int], None] | None = None,
+    options: PageOptions | None = None,
 ) -> ConversionResult:
     """Download the images, point the page at them and write the page.
 
     Args:
         overwrite: must be True if ``plan.already_exists`` (the user agreed).
         progress: optional ``progress(done, total)`` callback for image downloads.
+        options: headings and navigation links; ``None`` means Single Mode.
 
     Raises:
         OutputExistsError: if something uses the chosen name and ``overwrite`` is False.
@@ -141,7 +193,7 @@ def save_entry(
     mapping = download_images(entry, plan, session=session, overwrite=overwrite,
                               progress=progress)
     localize_images(entry, mapping)
-    write_page(render_page(entry), plan.html_path)
+    write_page(render_page(entry, options=options), plan.html_path)
     return ConversionResult(
         html_path=plan.html_path,
         images_saved=len(mapping),
