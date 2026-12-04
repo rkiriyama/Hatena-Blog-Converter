@@ -268,6 +268,17 @@ stay greyed out; both bars are identical. Links are bare file names (same folder
 page cannot be rewritten, its valid pass-1 page (greyed links) stays and a warning is
 added to that item; the batch does not stop.
 
+**Stage B-4 (done):** `templates/list.html` (UTF-8 Jinja2 copy of Sample-list.html
+layout; `<meta name="hatena-blog-converter" content="list">` marks the tool's own list)
+rendered by `converter.render_list`. `batch.write_list` runs after `link_pages` inside
+`convert_batch` and lists this batch's successful pages in file order (link = file
+name, text = entry title). Title: typed title, else H2, else H3, else 一覧
+(`list_title`, Q6). Q4: `list_needs_confirmation(folder)` tells the GUI to ask before
+starting; `convert_batch(replace_list=True)` passes the answer; the tool's own list is
+replaced silently; nothing is written when every entry failed. A list that is not
+written is reported in `BatchResult.list_error` (pages are kept). **To do in B-6:** add
+`templates/list.html` to the PyInstaller spec's data files.
+
 ### 7.4 Owner decisions — all approved 2026-12-04 (Q2: option A)
 
 Q1. **Navigation labels.** The spec writes `Prev 前へ` / `Next 次へ`; the current
@@ -305,7 +316,7 @@ Q8. **Pause between entries.** Proposal: 1 second between entries (images of one
 |---|-------|--------|
 | B-1 | Repository analysis, refactor, plan | ✅ Done |
 | B-2 | Batch conversion engine (`batch.py`) | ✅ Done |
-| B-3 | Previous / Next navigation | ✅ Done (awaiting approval) |
-| B-4 | `list.html` generation | ⏳ |
+| B-3 | Previous / Next navigation | ✅ Done |
+| B-4 | `list.html` generation | ✅ Done (awaiting approval) |
 | B-5 | GUI: Single / Batch tabs | ⏳ |
 | B-6 | Testing, packaging, documentation | ⏳ |

@@ -3,9 +3,12 @@
 Steps (the GUI runs them on a worker thread, like Single Mode)::
 
     urls = read_url_file(path)              # clean list + reported problems
-    result = convert_batch(urls.urls, folder, h2=..., h3=...)
+    ask = list_needs_confirmation(folder)   # True -> ask before replacing list.html
+    result = convert_batch(urls.urls, folder, h2=..., h3=..., title=...,
+                           replace_list=<user's answer>)
     result.succeeded  -> BatchItem per page written, in file order
     result.failed     -> BatchFailure per entry that could not be converted
+    result.list_path  -> list.html (None if not written; see result.list_error)
 
 Two passes: pass 1 converts each entry (pages get greyed-out Prev/Next);
 pass 2 (``link_pages``) rewrites the successful pages with the real links
@@ -21,10 +24,15 @@ Decisions (PROJECT_PLAN.md, section 7):
 * Pages converted from the same URL before are updated without asking;
   other pages are never overwritten (the ``-2`` naming rule) (Q3).
 * One entry at a time, with a pause between entries (Q8).
+* list.html lists only this batch. One made by this tool is replaced
+  silently; any other list.html only after the user agreed (the GUI asks
+  before starting, via ``list_needs_confirmation``). If every entry fails,
+  list.html is not touched (Q4). Its title defaults to H2, H3, 一覧 (Q6).
 """
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -32,16 +40,31 @@ from pathlib import Path
 
 import requests
 
-from converter import PageOptions, error_message, render_page, save_entry, write_page
-from downloader import check_output_root, entry_key, plan_output
+from converter import (
+    PageOptions,
+    error_message,
+    render_list,
+    render_page,
+    save_entry,
+    write_page,
+)
+from downloader import OutputError, check_output_root, entry_key, plan_output
 from http_client import create_session
 from scraper import BlogEntry, InvalidUrlError, scrape_entry, validate_url
 
 PAUSE_SECONDS = 1.0  # between entries, to be gentle with the blog server
+LIST_NAME = "list.html"  # the name the pages' 一覧へ link points to
+DEFAULT_LIST_TITLE = "一覧"
+# Written by templates/list.html; marks a list.html made by this tool.
+_LIST_MARKER = re.compile(r'<meta\s+name="hatena-blog-converter"\s+content="list"', re.IGNORECASE)
 
 
 class BatchError(Exception):
     """The batch cannot start. The message is meant for the user."""
+
+
+class ListExistsError(OutputError):
+    """A list.html not made by this tool is in the way and may not be replaced."""
 
 
 # ---------------------------------------------------------------------------
@@ -158,6 +181,8 @@ class BatchFailure:
 class BatchResult:
     succeeded: list[BatchItem] = field(default_factory=list)  # in file order
     failed: list[BatchFailure] = field(default_factory=list)
+    list_path: Path | None = None  # the list.html written, if any
+    list_error: str | None = None  # why list.html was not written (for the user)
 
 
 def convert_batch(
@@ -165,6 +190,8 @@ def convert_batch(
     output_folder: Path,
     h2: str = "",
     h3: str = "",
+    title: str = "",
+    replace_list: bool = False,
     session: requests.Session | None = None,
     progress: Callable[[int, int, str | None], None] | None = None,
     on_result: Callable[[BatchItem | BatchFailure], None] | None = None,
@@ -174,9 +201,15 @@ def convert_batch(
     """Convert every URL in order, one at a time, without any dialog.
 
     A failed entry is recorded and the batch goes on with the next one.
+    At the end the pages are linked (``link_pages``) and list.html is
+    written (``write_list``) — unless no entry succeeded.
 
     Args:
-        h2, h3: heading texts written at the top of every page.
+        h2, h3: heading texts written at the top of every page and the list.
+        title: list.html title; empty means the default (``list_title``).
+        replace_list: the user agreed to replace a list.html this tool did
+            not make (see ``list_needs_confirmation``). A list.html made by
+            the tool is always replaced.
         progress: optional ``progress(done, total, url)``. Called before each
             entry (``url`` = the entry starting) and once at the end
             (``done == total``, ``url`` = None). Runs on the calling thread.
@@ -226,6 +259,12 @@ def convert_batch(
             on_result(outcome)
 
     link_pages(result.succeeded, h2=h2, h3=h3)
+    if result.succeeded:  # if everything failed, an existing list.html is left alone (Q4)
+        try:
+            result.list_path = write_list(folder, result.succeeded, title=title, h2=h2, h3=h3,
+                                          replace_foreign=replace_list)
+        except Exception as exc:  # the pages are done; report, do not raise
+            result.list_error = error_message(exc)
     if progress:
         progress(total, total, None)
     return result
@@ -259,3 +298,64 @@ def link_pages(items: list[BatchItem], h2: str = "", h3: str = "") -> None:
                 "前へ/次へのリンクを書き込めませんでした。 / "
                 f"Could not add the Prev/Next links: {error_message(exc)}"
             )
+
+
+# ---------------------------------------------------------------------------
+# list.html
+# ---------------------------------------------------------------------------
+def list_title(title: str, h2: str, h3: str) -> str:
+    """The list title: the one typed, else the H2 text, else the H3 text, else 一覧 (Q6)."""
+    return title.strip() or h2.strip() or h3.strip() or DEFAULT_LIST_TITLE
+
+
+def _is_our_list(path: Path) -> bool:
+    """True if ``path`` is a list.html written by this tool."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return bool(_LIST_MARKER.search(text))
+
+
+def list_needs_confirmation(output_folder: Path) -> bool:
+    """True if the folder has a list.html that this tool did not make.
+
+    The GUI asks the user once, before the batch starts, whether it may be
+    replaced (Q4); the answer goes to ``convert_batch(replace_list=...)``.
+    """
+    path = Path(output_folder) / LIST_NAME
+    return path.exists() and not _is_our_list(path)
+
+
+def write_list(
+    output_folder: Path,
+    items: list[BatchItem],
+    title: str = "",
+    h2: str = "",
+    h3: str = "",
+    replace_foreign: bool = False,
+) -> Path:
+    """Write list.html with one link per page, in file order.
+
+    The new list contains only ``items`` (this batch). A list.html made by
+    this tool is replaced silently; any other file of that name only when
+    ``replace_foreign`` is True.
+
+    Raises:
+        ListExistsError: a list.html not made by this tool is in the way.
+        OutputError: the file cannot be written.
+    """
+    path = Path(output_folder) / LIST_NAME
+    if not replace_foreign and list_needs_confirmation(output_folder):
+        raise ListExistsError(
+            "この list.html はこのツールで作られていないため、変更していません。 / "
+            f"list.html was not made by this tool, so it was left unchanged: {path}"
+        )
+    html = render_list(
+        list_title(title, h2, h3),
+        h2,
+        h3,
+        [(item.html_path.name, item.title) for item in items],
+    )
+    write_page(html, path)
+    return path

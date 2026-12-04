@@ -251,7 +251,7 @@ def test_running_the_same_batch_again_updates_the_same_files(out):
     assert [i.html_path for i in second.succeeded] == [i.html_path for i in first.succeeded]
     assert "朝（修正）" in second.succeeded[0].html_path.read_text(encoding="utf-8")
     assert sorted(p.name for p in out.iterdir()) == [
-        "11-03-2_files", "11-03_files", "index11-03-2.html", "index11-03.html"]
+        "11-03-2_files", "11-03_files", "index11-03-2.html", "index11-03.html", "list.html"]
 
 
 def test_hand_made_page_is_never_overwritten(out):
@@ -398,3 +398,146 @@ def test_page_that_cannot_be_relinked_keeps_working(out, monkeypatch):
     assert any("Prev/Next" in w and "disk full" in w for w in first.warnings)
     assert nav_of(second) == (prev_link("index11-01.html"), GREY_NEXT)
     assert second.warnings == []
+
+
+# --------------------------------------------------------------------------
+# list.html
+# --------------------------------------------------------------------------
+from batch import LIST_NAME, list_needs_confirmation, list_title  # noqa: E402
+
+HAND_MADE = "<html><body>手作りの一覧</body></html>"
+
+
+def list_html(out):
+    return (out / LIST_NAME).read_text(encoding="utf-8")
+
+
+def list_links(html):
+    import re
+    return re.findall(r'<a href="(index[^"]+)">([^<]*)</a>', html)
+
+
+def test_list_links_every_converted_page_in_file_order(out):
+    urls, blog = pages(out, 5, 1, 3)
+
+    result, _ = run(urls, out, blog, h2="ツーリング", h3="2026年", title="秋のツーリング")
+
+    assert result.list_path == out / "list.html" and result.list_error is None
+    html = list_html(out)
+    assert list_links(html) == [("index11-05.html", "記事5"), ("index11-01.html", "記事1"),
+                                ("index11-03.html", "記事3")]
+    assert "<title>秋のツーリング</title>" in html
+    assert "<h2>ツーリング</h2>" in html and "<h3>2026年</h3>" in html
+    assert 'charset=UTF-8' in html and "Shift_JIS" not in html
+    assert '<a href="../../../index.html">戻る</a>' in html  # as in the sample
+    assert html.startswith("<!DOCTYPE HTML")
+
+
+def test_list_skips_failed_entries(out):
+    urls, blog = pages(out, 1, 2, 3, missing=(2,))
+    run(urls, out, blog)
+    assert [href for href, _ in list_links(list_html(out))] == ["index11-01.html",
+                                                                  "index11-03.html"]
+
+
+def test_the_pages_list_link_finds_the_list(out):
+    urls, blog = pages(out, 1)
+    result, _ = run(urls, out, blog)
+    page = result.succeeded[0].html_path
+    assert '<a href="list.html">一覧へ</a>' in page.read_text(encoding="utf-8")
+    assert (page.parent / "list.html").is_file()
+
+
+@pytest.mark.parametrize(
+    "title, h2, h3, expected",
+    [
+        ("題名", "H2", "H3", "題名"),
+        ("  ", "H2", "H3", "H2"),
+        ("", "", "H3", "H3"),
+        ("", " ", "", "一覧"),
+    ],
+)
+def test_list_title_default(title, h2, h3, expected):
+    assert list_title(title, h2, h3) == expected
+
+
+def test_list_text_is_escaped(out):
+    url = entry_url(2026, 11, 1)
+    blog = FakeBlog({url: entry_page("A &amp; B &lt;script&gt;", 2026, 11, 1)})
+    run([url], out, blog, h2="<b>太字</b>")
+    html = list_html(out)
+    assert "<script>" not in html and "<b>太字</b>" not in html
+    assert "A &amp; B &lt;script&gt;</a>" in html and "&lt;b&gt;太字&lt;/b&gt;" in html
+
+
+def test_list_made_by_the_tool_is_replaced_with_only_this_batch(out):
+    urls, blog = pages(out, 1, 2)
+    run(urls, out, blog)
+    assert not list_needs_confirmation(out)
+
+    urls, blog = pages(out, 3)
+    result, _ = run(urls, out, blog)
+
+    assert result.list_error is None
+    assert [href for href, _ in list_links(list_html(out))] == ["index11-03.html"]
+
+
+def test_hand_made_list_needs_confirmation(out):
+    assert not list_needs_confirmation(out)  # no list.html yet
+    (out / "list.html").write_text(HAND_MADE, encoding="utf-8")
+    assert list_needs_confirmation(out)
+
+
+def test_hand_made_list_is_kept_without_permission(out):
+    (out / "list.html").write_text(HAND_MADE, encoding="utf-8")
+    urls, blog = pages(out, 1)
+
+    result, _ = run(urls, out, blog)
+
+    assert list_html(out) == HAND_MADE
+    assert result.list_path is None and "not made by this tool" in result.list_error
+    assert len(result.succeeded) == 1  # the pages themselves were still converted
+
+
+def test_hand_made_list_is_replaced_with_permission(out):
+    (out / "list.html").write_text(HAND_MADE, encoding="utf-8")
+    urls, blog = pages(out, 1)
+
+    result, _ = run(urls, out, blog, replace_list=True)
+
+    assert result.list_error is None and list_links(list_html(out))
+    assert not list_needs_confirmation(out)  # it is now the tool's own list
+
+
+def test_list_is_untouched_when_every_entry_fails(out):
+    urls, blog = pages(out, 1, 2, missing=(1, 2))
+    (out / "list.html").write_text(HAND_MADE, encoding="utf-8")
+
+    result, _ = run(urls, out, blog, replace_list=True)
+
+    assert result.succeeded == [] and result.list_path is None and result.list_error is None
+    assert list_html(out) == HAND_MADE
+
+
+def test_no_list_is_created_when_every_entry_fails(out):
+    urls, blog = pages(out, 1, missing=(1,))
+    run(urls, out, blog)
+    assert not (out / "list.html").exists()
+
+
+def test_list_write_error_is_reported_not_raised(out, monkeypatch):
+    import batch
+
+    real_write = batch.write_page
+
+    def fail_for_list(html, path):
+        if path.name == "list.html":
+            raise OutputError("ディスクがいっぱいです / disk full")
+        real_write(html, path)
+
+    monkeypatch.setattr(batch, "write_page", fail_for_list)
+    urls, blog = pages(out, 1)
+    result, _ = run(urls, out, blog)
+
+    assert result.list_path is None and "disk full" in result.list_error
+    assert result.succeeded[0].html_path.is_file()

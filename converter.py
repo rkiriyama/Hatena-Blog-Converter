@@ -32,6 +32,7 @@ from scraper import BlogEntry, ImageBlock, ScraperError
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 TEMPLATE_NAME = "template.html"
+LIST_TEMPLATE_NAME = "list.html"  # Batch Mode archive list
 COMMENT_TIME_FORMAT = "%Y/%m/%d %H:%M"
 
 _environment = Environment(
@@ -125,6 +126,21 @@ def render_page(
             }
             for c in entry.comments
         ],
+    )
+
+
+def render_list(title: str, h2: str, h3: str, pages: list[tuple[str, str]]) -> str:
+    """Return the HTML of the Batch Mode list page.
+
+    ``pages`` holds ``(href, page title)`` pairs in the order they are listed.
+    All text is escaped by the template.
+    """
+    template = _environment.get_template(LIST_TEMPLATE_NAME)
+    return template.render(
+        title=title,
+        h2=h2,
+        h3=h3,
+        pages=[{"href": href, "title": page_title} for href, page_title in pages],
     )
 
 
