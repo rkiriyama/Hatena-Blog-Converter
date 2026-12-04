@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import requests
 
-from converter import render_page, save_entry, write_page
+from converter import PageOptions, render_page, save_entry, write_page
 from downloader import OutputExistsError, plan_for_name, plan_output, read_source_url
 from scraper import (
     BlogEntry,
@@ -58,10 +58,51 @@ def test_page_keeps_sample_layout_and_fixed_links():
     assert '<link href="../res/styles.css" rel=stylesheet>' in html
     assert "<title>THIS IS THE TITLE</title>" in html
     # Navigation: prev/next are placeholders, list/back keep the sample's links.
-    assert html.count('<a href="#">前へ</a>') == 2
-    assert html.count('<a href="#">次へ</a>') == 2
+    assert html.count('<a href="#">Prev 前へ</a>') == 2
+    assert html.count('<a href="#">Next 次へ</a>') == 2
     assert html.count('<a href="list.html">一覧へ</a>') == 2
     assert '<a href="../../../index.html">戻る</a>' in html
+
+
+def test_single_mode_has_empty_headings():
+    html = render_page(sample_entry())
+    assert "\t\t\t<h2></h2>\n\t\t\t<h3></h3>\n" in html
+
+
+def test_batch_options_fill_headings_and_both_navigation_bars():
+    options = PageOptions(h2="ツーリング記録", h3="2026 <秋> & 冬",
+                          prev_href="index10-30.html", next_href="index11-01.html")
+    html = render_page(sample_entry(), options=options)
+
+    assert "<h2>ツーリング記録</h2>" in html
+    assert "<h3>2026 &lt;秋&gt; &amp; 冬</h3>" in html  # escaped like the title
+    assert html.count('<a href="index10-30.html">Prev 前へ</a>') == 2
+    assert html.count('<a href="index11-01.html">Next 次へ</a>') == 2
+    assert html.count('<a href="list.html">一覧へ</a>') == 2
+    assert 'href="#"' not in html
+
+
+@pytest.mark.parametrize(
+    "prev_href, next_href, grey_prev, grey_next",
+    [(None, "b.html", 2, 0), ("a.html", None, 0, 2), (None, None, 2, 2)],
+)
+def test_missing_neighbour_is_greyed_out_as_in_the_spec(prev_href, next_href,
+                                                         grey_prev, grey_next):
+    html = render_page(sample_entry(),
+                       options=PageOptions(prev_href=prev_href, next_href=next_href))
+    assert html.count('<a ><font color="grey">Prev 前へ</font></a>') == grey_prev
+    assert html.count('<a ><font color="grey">Next 次へ</font></a>') == grey_next
+
+
+def test_save_entry_passes_page_options(output_root):
+    entry = sample_entry()
+    options = PageOptions(h2="見出し", prev_href=None, next_href=None)
+
+    result = save_entry(entry, plan_output(entry, output_root), session=FakeSession(),
+                        options=options)
+
+    html = result.html_path.read_text(encoding="utf-8")
+    assert "<h2>見出し</h2>" in html and html.count('color="grey"') == 4
 
 
 def test_page_has_no_template_notes_or_jinja_leftovers():

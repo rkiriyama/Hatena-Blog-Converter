@@ -28,7 +28,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
-from converter import ConversionResult, save_entry
+from converter import ConversionResult, error_message, save_entry
 from downloader import (
     InvalidNameError,
     OutputError,
@@ -47,13 +47,6 @@ from settings import SettingsError, load_settings, save_settings
 APP_TITLE = "Hatena Blog Converter"
 POLL_MS = 100
 PAD = 8
-
-
-def _error_text(exc: Exception) -> str:
-    """User-facing text for an exception raised during a conversion."""
-    if isinstance(exc, (ScraperError, OutputError)):
-        return str(exc)  # these messages are already written for the user
-    return f"予期しないエラーが発生しました。 / Unexpected error: {exc!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -265,7 +258,7 @@ class App:
             try:
                 self._messages.put(("fetched", scrape_entry(url, session=session), folder))
             except Exception as exc:  # reported to the user on the main thread
-                self._messages.put(("error", _error_text(exc)))
+                self._messages.put(("error", error_message(exc)))
 
         self._run_in_background(fetch)
 
@@ -374,7 +367,7 @@ class App:
                 )
                 self._messages.put(("done", result))
             except Exception as exc:
-                self._messages.put(("error", _error_text(exc)))
+                self._messages.put(("error", error_message(exc)))
 
         self._run_in_background(save)
 
@@ -396,7 +389,7 @@ def _report_unexpected_error(exc_type, exc, tb) -> None:
     Tkinter normally prints them to the console, which the packaged .exe
     does not have, so they would otherwise disappear silently.
     """
-    messagebox.showerror(APP_TITLE, _error_text(exc))
+    messagebox.showerror(APP_TITLE, error_message(exc))
 
 
 def main() -> None:

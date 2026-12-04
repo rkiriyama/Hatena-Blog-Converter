@@ -19,7 +19,7 @@ def test_third_party_and_stdlib_packages_import(package):
 
 @pytest.mark.parametrize(
     "module",
-    ["main", "gui", "scraper", "downloader", "converter", "settings", "http_client"],
+    ["main", "gui", "scraper", "downloader", "converter", "settings", "http_client", "batch"],
 )
 def test_project_modules_import(module):
     importlib.import_module(module)

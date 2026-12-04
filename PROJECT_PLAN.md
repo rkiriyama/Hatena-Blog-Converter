@@ -194,4 +194,110 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 | 7 | Tkinter GUI (`gui.py`) | ✅ Done |
 | 8 | Testing and error handling | ✅ Done |
 | 9 | PyInstaller packaging | ✅ Done |
-| 10 | Documentation and final review | ✅ Done (awaiting approval) |
+| 10 | Documentation and final review | ✅ Done |
+
+---
+
+## 7. Batch Mode (feature addition, branch `feat/batchmode`)
+
+Sources: [docs/reference/specification-batch-mode.md](docs/reference/specification-batch-mode.md)
+(transcribed from the PDF) and [docs/reference/Sample-list.html](docs/reference/Sample-list.html)
+(kept byte-for-byte as supplied: Shift_JIS, CRLF).
+
+### 7.1 Requirements
+
+| ID | Requirement | Source |
+|----|-------------|--------|
+| B1 | Input: a text file with one entry URL per line | Spec 1a |
+| B2 | Input: texts for the page's top `<h2>` and `<h3>` | Spec 1b |
+| B3 | Convert every URL like the Convert button, without the Save-as dialog | Spec 2 |
+| B4 | After all conversions, set Prev/Next links (top and bottom) to the neighbouring pages | Spec 3 |
+| B5 | First page: Prev greyed out; last page: Next greyed out (`<a ><font color="grey">…</font></a>`) | Spec 3 |
+| B6 | Generate `list.html`: title, h2, h3, 一覧 heading, one row per page with the entry title | Spec 4, Sample-list |
+| B7 | GUI: Single Mode and Batch Mode; output folder setting shared | Owner brief |
+| B8 | One failed entry never stops the batch; only successful pages are linked/listed | Owner brief |
+
+### 7.2 How Single Mode works and what Batch Mode reuses
+
+| Step | Function | Reused as-is? |
+|------|----------|---------------|
+| Fetch page + comments | `scraper.scrape_entry(url, session)` | Yes |
+| Suggest a file name (collision-safe, never overwrites other pages) | `downloader.plan_output(entry, root)` | Yes (see decision D2 for the folder) |
+| Download images, rewrite `<img>`, write the page | `converter.save_entry(entry, plan, …)` | Yes, plus page options (below) |
+| Render the page | `converter.render_page(entry, …)` | Yes, plus page options |
+| Ask for a name / overwrite | `gui.App._choose_plan` (Save-as dialog) | **Not used** in Batch Mode |
+| Remember the output folder | `settings.load_settings` / `save_settings` | Yes |
+
+The conversion core never depended on the dialog: the GUI only *chooses* the plan and
+then calls `save_entry`. So no decoupling was needed.
+
+**Stage 1 refactor (done):** the parts of the page that Batch Mode varies became
+template variables, collected in `converter.PageOptions(h2, h3, prev_href, next_href)`
+and accepted by `render_page` and `save_entry`. The defaults reproduce the Single Mode
+page exactly. All four fixture pages were compared byte-for-byte before and after the
+change and are identical. `prev_href`/`next_href = None` renders the spec's grey form.
+
+### 7.3 Planned design
+
+- **New module `batch.py`** (Stage 2–4): reads the URL file, runs the conversions one
+  after another, then builds navigation and `list.html`. No GUI code; the GUI (Stage 5)
+  calls it on a worker thread with a progress callback, like Single Mode.
+- **Two passes, no second download:**
+  1. For each URL: `scrape_entry` → `plan_output` → `save_entry` (page written with
+     greyed-out navigation). Keep the `BlogEntry` (already localized) and its path.
+  2. For the successful entries, in file order: re-render each page with its real
+     Prev/Next (`render_page` + `write_page`, both existing) and write `list.html`
+     from a new UTF-8 Jinja2 template `templates/list.html` based on Sample-list.html.
+  Re-rendering from the kept entry is more reliable than editing the written HTML
+  (no HTML search needed, so links inside articles can never be touched by mistake).
+- **Requests are paced:** one entry at a time with a short pause between entries.
+
+**Stage B-2 (done):** `batch.read_url_file` (Q5) and `batch.convert_batch` (pass 1).
+`plan_output(..., year_folder=False)` saves directly into the chosen folder (Q2).
+The labels are now `Prev 前へ` / `Next 次へ` in both modes (Q1). `error_message` moved
+from `gui.py` to `converter.py` so both modes word errors alike. Results:
+`BatchResult.succeeded` (`BatchItem`: url, kept `BlogEntry`, page path, image folder,
+image counts, warnings) and `.failed` (`BatchFailure`: url, message), in file order.
+Progress: `progress(done, total, url)` and `on_result(item_or_failure)` callbacks.
+
+### 7.4 Owner decisions — all approved 2026-12-04 (Q2: option A)
+
+Q1. **Navigation labels.** The spec writes `Prev 前へ` / `Next 次へ`; the current
+    template writes `前へ` / `次へ`. Proposal: use the spec's labels in both modes,
+    so all pages look alike.
+Q2. **Where Batch Mode saves.** Sample-list.html links to pages as `index10-30.html`
+    and pages link to `list.html`, so the list and the pages must share one folder.
+    Single Mode adds a year folder (`<output>/2026/`), which breaks this for a batch
+    spanning several years. Proposal: Batch Mode saves pages, image folders and
+    `list.html` **directly in the chosen folder** (no year subfolder). Same-date
+    entries from different years then get `-2` names by the existing collision rule.
+    Alternative: keep year folders and put `list.html` in the output folder, with
+    links changed to `2026/index11-03.html` and `../list.html` (differs from the samples).
+Q3. **Pages converted before (same URL).** Proposal: in Batch Mode they are always
+    updated without asking: they must be re-rendered anyway to get correct navigation.
+    Pages of other entries and hand-made pages are never overwritten (existing `-2` rule).
+Q4. **An existing `list.html`.** Proposal: one question *before* the batch starts if a
+    `list.html` exists that this tool did not create (overwrite or cancel); a list
+    created by the tool is replaced silently. The new list contains only this batch's
+    entries. If every conversion fails, `list.html` is not touched.
+Q5. **The URL file.** Proposal: UTF-8 with or without BOM; blank lines and
+    surrounding spaces ignored; lines starting with `#` ignored (comments);
+    duplicates kept once (first position) and reported; invalid lines reported and
+    skipped.
+Q6. **List title.** Proposal: optional field; default is the H2 text, else the H3
+    text, else `一覧`.
+Q7. **Single Mode headings.** Proposal: unchanged (empty `<h2>`/`<h3>`), since the
+    spec defines the headings only for Batch Mode.
+Q8. **Pause between entries.** Proposal: 1 second between entries (images of one
+    entry are fetched one after another as today).
+
+### 7.5 Batch Mode stages
+
+| # | Stage | Status |
+|---|-------|--------|
+| B-1 | Repository analysis, refactor, plan | ✅ Done |
+| B-2 | Batch conversion engine (`batch.py`) | ✅ Done (awaiting approval) |
+| B-3 | Previous / Next navigation | ⏳ |
+| B-4 | `list.html` generation | ⏳ |
+| B-5 | GUI: Single / Batch tabs | ⏳ |
+| B-6 | Testing, packaging, documentation | ⏳ |
