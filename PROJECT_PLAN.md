@@ -260,6 +260,14 @@ from `gui.py` to `converter.py` so both modes word errors alike. Results:
 image counts, warnings) and `.failed` (`BatchFailure`: url, message), in file order.
 Progress: `progress(done, total, url)` and `on_result(item_or_failure)` callbacks.
 
+**Stage B-3 (done):** `batch.link_pages` (pass 2) runs at the end of `convert_batch`.
+It re-renders each successful page from its kept `BlogEntry` with `render_page` +
+`write_page` (no HTML patching, no new requests). Prev/Next point to the neighbouring
+*successful* pages in file order (failures are skipped); the first Prev and last Next
+stay greyed out; both bars are identical. Links are bare file names (same folder). If a
+page cannot be rewritten, its valid pass-1 page (greyed links) stays and a warning is
+added to that item; the batch does not stop.
+
 ### 7.4 Owner decisions — all approved 2026-12-04 (Q2: option A)
 
 Q1. **Navigation labels.** The spec writes `Prev 前へ` / `Next 次へ`; the current
@@ -296,8 +304,8 @@ Q8. **Pause between entries.** Proposal: 1 second between entries (images of one
 | # | Stage | Status |
 |---|-------|--------|
 | B-1 | Repository analysis, refactor, plan | ✅ Done |
-| B-2 | Batch conversion engine (`batch.py`) | ✅ Done (awaiting approval) |
-| B-3 | Previous / Next navigation | ⏳ |
+| B-2 | Batch conversion engine (`batch.py`) | ✅ Done |
+| B-3 | Previous / Next navigation | ✅ Done (awaiting approval) |
 | B-4 | `list.html` generation | ⏳ |
 | B-5 | GUI: Single / Batch tabs | ⏳ |
 | B-6 | Testing, packaging, documentation | ⏳ |

@@ -272,10 +272,129 @@ def test_unusable_output_folder_stops_before_any_request(tmp_path):
     assert blog.requested == []
 
 
-def test_batch_pages_start_with_greyed_out_navigation(out):
-    url = entry_url(2026, 11, 1)
-    result, _ = run([url], out, FakeBlog({url: entry_page("A", 2026, 11, 1)}))
+# --------------------------------------------------------------------------
+# Prev/Next navigation (pass 2)
+# --------------------------------------------------------------------------
+GREY_PREV = '<a ><font color="grey">Prev 前へ</font></a>'
+GREY_NEXT = '<a ><font color="grey">Next 次へ</font></a>'
+
+
+def prev_link(name):
+    return f'<a href="{name}">Prev 前へ</a>'
+
+
+def next_link(name):
+    return f'<a href="{name}">Next 次へ</a>'
+
+
+def nav_of(item):
+    """(prev, next) of a page, checking that both navigation bars agree."""
+    html = item.html_path.read_text(encoding="utf-8")
+    prev = GREY_PREV if GREY_PREV in html else next(
+        (prev_link(n) for n in _names(html) if prev_link(n) in html), None)
+    nxt = GREY_NEXT if GREY_NEXT in html else next(
+        (next_link(n) for n in _names(html) if next_link(n) in html), None)
+    assert html.count(prev) == 2 and html.count(nxt) == 2  # top and bottom bars
+    return prev, nxt
+
+
+def _names(html):
+    import re
+    return re.findall(r'<a href="(index[^"]+\.html)">', html)
+
+
+def pages(out, *days, missing=()):
+    urls = [entry_url(2026, 11, d) for d in days]
+    blog = FakeBlog({u: entry_page(f"記事{d}", 2026, 11, d) for u, d in zip(urls, days)
+                     if d not in missing})
+    return urls, blog
+
+
+def test_pages_link_to_their_neighbours_in_file_order(out):
+    urls, blog = pages(out, 5, 1, 3)  # file order, not date order
+
+    result, _ = run(urls, out, blog)
+
+    first, middle, last = result.succeeded
+    assert [i.html_path.name for i in result.succeeded] == [
+        "index11-05.html", "index11-01.html", "index11-03.html"]
+    assert nav_of(first) == (GREY_PREV, next_link("index11-01.html"))
+    assert nav_of(middle) == (prev_link("index11-05.html"), next_link("index11-03.html"))
+    assert nav_of(last) == (prev_link("index11-01.html"), GREY_NEXT)
+
+
+def test_failed_entries_are_skipped_in_the_navigation(out):
+    urls, blog = pages(out, 1, 2, 3, 4, missing=(2, 4))
+
+    result, _ = run(urls, out, blog)
+
+    a, b = result.succeeded
+    assert len(result.failed) == 2
+    assert nav_of(a) == (GREY_PREV, next_link("index11-03.html"))
+    assert nav_of(b) == (prev_link("index11-01.html"), GREY_NEXT)
+
+
+def test_a_single_page_has_both_links_greyed_out(out):
+    urls, blog = pages(out, 1)
+    result, _ = run(urls, out, blog)
+    assert nav_of(result.succeeded[0]) == (GREY_PREV, GREY_NEXT)
+
+
+def test_same_day_pages_link_to_their_numbered_names(out):
+    morning, evening = entry_url(2026, 11, 3, "050000"), entry_url(2026, 11, 3, "190000")
+    blog = FakeBlog({morning: entry_page("朝", 2026, 11, 3), evening: entry_page("夜", 2026, 11, 3)})
+
+    result, _ = run([morning, evening], out, blog)
+
+    assert nav_of(result.succeeded[0]) == (GREY_PREV, next_link("index11-03-2.html"))
+    assert nav_of(result.succeeded[1]) == (prev_link("index11-03.html"), GREY_NEXT)
+
+
+def test_navigation_pass_downloads_nothing_again(out):
+    urls, blog = pages(out, 1, 2)
+    after_pass_1 = []
+    result, _ = run(urls, out, blog, on_result=lambda _: after_pass_1.append(len(blog.requested)))
+
+    assert len(blog.requested) == after_pass_1[-1]  # pass 2 made no request
+    assert sum(1 for r in blog.requested if r in urls) == 2  # each page fetched once
     html = result.succeeded[0].html_path.read_text(encoding="utf-8")
-    # Stage B-3 replaces these with the real neighbours once all entries are done.
-    assert html.count('<a ><font color="grey">Prev 前へ</font></a>') == 2
-    assert html.count('<a ><font color="grey">Next 次へ</font></a>') == 2
+    assert 'src="./11-01_files/' in html  # images still point at the local copies
+    assert "<h2>" in html
+
+
+def test_headings_survive_the_navigation_pass(out):
+    urls, blog = pages(out, 1, 2)
+    result, _ = run(urls, out, blog, h2="ツーリング <記録>", h3="2026年")
+    html = result.succeeded[1].html_path.read_text(encoding="utf-8")
+    assert "<h2>ツーリング &lt;記録&gt;</h2>" in html and "<h3>2026年</h3>" in html
+
+
+def test_pages_are_greyed_out_until_every_entry_is_tried(out):
+    urls, blog = pages(out, 1, 2)
+    seen = []
+    run(urls, out, blog, on_result=lambda item: seen.append(
+        item.html_path.read_text(encoding="utf-8")))
+    # When the first page is reported, its Next neighbour is not known yet.
+    assert seen[0].count(GREY_NEXT) == 2
+
+
+def test_page_that_cannot_be_relinked_keeps_working(out, monkeypatch):
+    import batch
+
+    urls, blog = pages(out, 1, 2)
+
+    real_write = batch.write_page
+
+    def fail_for_first_page(html, path):  # only pass 2 goes through batch.write_page
+        if path.name == "index11-01.html":
+            raise OutputError("ディスクがいっぱいです / disk full")
+        real_write(html, path)
+
+    monkeypatch.setattr(batch, "write_page", fail_for_first_page)
+    result, _ = run(urls, out, blog)
+
+    first, second = result.succeeded
+    assert nav_of(first) == (GREY_PREV, GREY_NEXT)  # pass-1 page left intact
+    assert any("Prev/Next" in w and "disk full" in w for w in first.warnings)
+    assert nav_of(second) == (prev_link("index11-01.html"), GREY_NEXT)
+    assert second.warnings == []

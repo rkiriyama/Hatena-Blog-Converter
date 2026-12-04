@@ -7,6 +7,10 @@ Steps (the GUI runs them on a worker thread, like Single Mode)::
     result.succeeded  -> BatchItem per page written, in file order
     result.failed     -> BatchFailure per entry that could not be converted
 
+Two passes: pass 1 converts each entry (pages get greyed-out Prev/Next);
+pass 2 (``link_pages``) rewrites the successful pages with the real links
+from the kept entries, without downloading anything again.
+
 Each entry goes through exactly the Single Mode functions
 (``scrape_entry`` -> ``plan_output`` -> ``save_entry``); only the choice of
 file name differs: the suggested name is used, with no Save-as dialog.
@@ -28,7 +32,7 @@ from pathlib import Path
 
 import requests
 
-from converter import PageOptions, error_message, save_entry
+from converter import PageOptions, error_message, render_page, save_entry, write_page
 from downloader import check_output_root, entry_key, plan_output
 from http_client import create_session
 from scraper import BlogEntry, InvalidUrlError, scrape_entry, validate_url
@@ -186,8 +190,9 @@ def convert_batch(
     """
     folder = check_output_root(Path(output_folder))
     session = session or create_session()
-    # Navigation is not known until every entry has been tried; pages are
-    # written with both links greyed out for now.
+    # Pass 1. Navigation is not known until every entry has been tried, so
+    # pages are first written with both links greyed out; link_pages (pass 2)
+    # fills them in at the end.
     options = PageOptions(h2=h2, h3=h3, prev_href=None, next_href=None)
     result = BatchResult()
     total = len(urls)
@@ -220,6 +225,37 @@ def convert_batch(
         if on_result:
             on_result(outcome)
 
+    link_pages(result.succeeded, h2=h2, h3=h3)
     if progress:
         progress(total, total, None)
     return result
+
+
+def link_pages(items: list[BatchItem], h2: str = "", h3: str = "") -> None:
+    """Pass 2: write every page again with its real Prev/Next links.
+
+    The neighbours are the previous and next *successful* pages in file
+    order, so failed entries are skipped. The first page has no Prev and the
+    last has no Next (greyed out, as in the specification). Pages are
+    rendered from the kept entries: nothing is downloaded again.
+
+    A page that cannot be rewritten keeps its greyed-out links; this is
+    added to that item's warnings instead of stopping the batch.
+    """
+    for index, item in enumerate(items):
+        before = items[index - 1] if index > 0 else None
+        after = items[index + 1] if index + 1 < len(items) else None
+        options = PageOptions(
+            h2=h2,
+            h3=h3,
+            # All pages are in the same folder, so the file name is the relative link.
+            prev_href=before.html_path.name if before else None,
+            next_href=after.html_path.name if after else None,
+        )
+        try:
+            write_page(render_page(item.entry, options=options), item.html_path)
+        except Exception as exc:  # the page from pass 1 is still there and valid
+            item.warnings.append(
+                "前へ/次へのリンクを書き込めませんでした。 / "
+                f"Could not add the Prev/Next links: {error_message(exc)}"
+            )
