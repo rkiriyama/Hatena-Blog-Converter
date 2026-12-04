@@ -47,3 +47,32 @@ Test entries (blog `skiri251`):
 - [ ] Close the window during a conversion → asks "Quit anyway?".
 - [ ] Replace the contents of `%APPDATA%\HatenaBlogConverter\settings.json`
       with garbage → the app still starts; the file is moved to `settings.json.bad`.
+
+## Batch Mode tab
+
+Make a UTF-8 URL file with the four test entries above plus: a `#` comment line, an
+empty line, one entry again with `http://` and a trailing `/`, the 404 entry
+`…/2026/11/31/050000`, and a line `not a url`.
+
+- [ ] Browse… for the URL file: the count shows "5 URL(s) loaded (2 line(s) skipped)";
+      the log lists the duplicate and the invalid line with their line numbers.
+- [ ] A URL file saved as ANSI / Shift_JIS (Notepad "ANSI") → "save as UTF-8" error.
+- [ ] Fill in Japanese H2 / H3, leave List title empty, choose an **empty** folder, Start.
+      While it runs: the progress bar moves, the status shows "n/5: URL", and the
+      Single Mode tab's Convert button is disabled.
+- [ ] The log shows 4 ✓ lines and 1 ✗ (404); the summary says 4 converted, 1 failed;
+      "List written".
+- [ ] No year folder: pages, `*_files` folders and `list.html` are directly in the folder.
+- [ ] **Open Generated List** opens `list.html` in the browser: title = the H2 text,
+      H2/H3 at the top, 4 titles in file order. Each link opens its page.
+- [ ] On the pages: H2/H3 at the top; **Next 次へ / Prev 前へ** walk through all four
+      pages in file order (top and bottom bars); the first Prev and the last Next are
+      grey and not clickable; **一覧へ** returns to the list.
+- [ ] **Open Output Folder** opens Explorer.
+- [ ] Run the same batch again into the same folder: no question; the same file names
+      are updated (no `-2` files appear).
+- [ ] Replace `list.html` with a hand-made file, Start: one question.
+      **Cancel** → nothing converted, the file is unchanged. **OK** → it is replaced.
+- [ ] A URL file with only the 404 entry: "Failed", `list.html` unchanged,
+      Open Generated List stays disabled.
+- [ ] Close the window during a batch → asks "Quit anyway?".

@@ -162,7 +162,15 @@ Sources of truth: [docs/reference/specification.md](docs/reference/specification
 
 - **Failed image downloads** keep their online address (shown when online) and are
   reported as warnings.
-- **Navigation links** 前へ / 次へ are `href="#"` placeholders to be filled in by hand.
+- **Navigation links** in Single Mode, Prev 前へ / Next 次へ are `href="#"` placeholders
+  to be filled in by hand (Batch Mode fills them in).
+- **Batch Mode:** there is no Cancel button during a run (stopping halfway would leave
+  pages without final links and no list; closing the window asks first). Navigation and
+  `list.html` cover only the current batch; pages of earlier batches in the same folder
+  are kept but no longer listed. The URL file must be UTF-8.
+- **Tk objects and worker threads in tests:** GUI tests call `gc.collect()` after each
+  window is destroyed, so leftover Tk variables are never freed on a worker thread
+  while no event loop runs (which stalled a test once). Not an issue in the app.
 - **Comments:** at most 100 per entry (a warning says so if there are more). The comment
   endpoint is undocumented; if Hatena changes it, pages are still produced without
   comments and a warning is shown.
@@ -276,8 +284,7 @@ name, text = entry title). Title: typed title, else H2, else H3, else 一覧
 (`list_title`, Q6). Q4: `list_needs_confirmation(folder)` tells the GUI to ask before
 starting; `convert_batch(replace_list=True)` passes the answer; the tool's own list is
 replaced silently; nothing is written when every entry failed. A list that is not
-written is reported in `BatchResult.list_error` (pages are kept). **To do in B-6:** add
-`templates/list.html` to the PyInstaller spec's data files.
+written is reported in `BatchResult.list_error` (pages are kept).
 
 **Stage B-5 (done):** `gui.App` now has a `ttk.Notebook` with the unchanged Single Mode
 controls and a Batch Mode tab (URL file + Browse + loaded/skipped count, H2, H3,
@@ -290,6 +297,15 @@ once if a hand-made list.html is in the folder (Cancel = nothing converted), the
 (`batch_progress`, `batch_item`, `batch_done`), and only the main thread updates widgets.
 The log shows every success/failure as it happens, skipped URL-file lines, pass-2
 warnings and the list result; the status line summarises problems.
+
+**Stage B-6 (done):** `templates/list.html` added to `HatenaBlogConverter.spec`; exe
+rebuilt (≈15 MB); both templates extracted from the exe are byte-identical to the source
+and `batch` is bundled. The exe's window was not driven automatically (an attempt sent
+simulated input to another window; desktop input automation is not used any more) — the
+owner runs the Batch section of `docs/manual-test-checklist.md` with the exe. README:
+Batch Mode user guide (URL file format, outputs, Prev/Next, list rules), architecture
+and layout. GUI test fixture fix (`gc.collect()`, see section 5). Final suite: 262
+passed, three consecutive runs.
 
 ### 7.4 Owner decisions — all approved 2026-12-04 (Q2: option A)
 
@@ -330,5 +346,5 @@ Q8. **Pause between entries.** Proposal: 1 second between entries (images of one
 | B-2 | Batch conversion engine (`batch.py`) | ✅ Done |
 | B-3 | Previous / Next navigation | ✅ Done |
 | B-4 | `list.html` generation | ✅ Done |
-| B-5 | GUI: Single / Batch tabs | ✅ Done (awaiting approval) |
-| B-6 | Testing, packaging, documentation | ⏳ |
+| B-5 | GUI: Single / Batch tabs | ✅ Done |
+| B-6 | Testing, packaging, documentation | ✅ Done (awaiting approval) |

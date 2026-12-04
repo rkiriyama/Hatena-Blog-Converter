@@ -6,6 +6,7 @@ test runs instantly and deterministically. The threading itself is checked
 in one test that uses a real worker thread.
 """
 
+import gc
 import threading
 import tkinter as tk
 from datetime import date
@@ -44,6 +45,12 @@ def root():
     window.withdraw()
     yield window
     window.destroy()
+    # Free this test's Tk variables now, on the main thread. Otherwise Python's
+    # garbage collector may free them later on a worker thread of another test;
+    # tkinter then waits for the main thread's event loop, which tests do not run,
+    # and that test stalls ("main thread is not in main loop"). The real app is
+    # unaffected: its variables live as long as the window and mainloop runs.
+    gc.collect()
 
 
 @pytest.fixture
@@ -560,5 +567,6 @@ def test_batch_runs_on_a_real_worker_thread(make_app, tmp_path, output_root, blo
         if app.last_batch:
             break
         root.after(10)
-    assert app.last_batch is not None and len(app.last_batch.succeeded) == 2
+    assert app.last_batch is not None, (app.busy, app.batch_status_var.get(), log_text(app))
+    assert len(app.last_batch.succeeded) == 2
     assert all(t is threading.main_thread() for t in widget_threads)
