@@ -34,6 +34,7 @@ TEMPLATE_DIR = Path(__file__).parent / "templates"
 TEMPLATE_NAME = "template.html"
 LIST_TEMPLATE_NAME = "list.html"  # Batch Mode archive list
 COMMENT_TIME_FORMAT = "%Y/%m/%d %H:%M"
+HEADING_DATE_FORMAT = "%Y/%m/%d"  # date put before the title: "2026/11/03 タイトル"
 
 _environment = Environment(
     loader=FileSystemLoader(TEMPLATE_DIR, encoding="utf-8"),
@@ -82,6 +83,15 @@ def error_message(exc: Exception) -> str:
 # ---------------------------------------------------------------------------
 # Rendering
 # ---------------------------------------------------------------------------
+def dated_title(entry: BlogEntry) -> str:
+    """The title with the entry date in front, e.g. ``2026/11/03 タイトル``.
+
+    Used for the heading in the page body and the link text in list.html;
+    the ``<title>`` in the page head keeps the plain title.
+    """
+    return f"{entry.published.strftime(HEADING_DATE_FORMAT)} {entry.title}"
+
+
 def _comment_html(html: str) -> str:
     """Comment bodies normally are ``<p>...</p>``; wrap bare text so they are."""
     return html if html.lstrip().startswith("<p") else f"<p>{html}</p>"
@@ -108,6 +118,7 @@ def render_page(
     return template.render(
         source_url=entry.url,
         title=entry.title,
+        heading=dated_title(entry),
         h2=options.h2,
         h3=options.h3,
         prev_href=options.prev_href,

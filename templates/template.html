@@ -3,7 +3,9 @@
   The layout follows docs/reference/SAMPLE-OUTPUT-AND-TEMPLATE.html.
   Variables:
     source_url     the Hatena entry URL (lets the tool recognise its own pages)
-    title          entry title (plain text; escaped automatically)
+    title          entry title (plain text; escaped automatically), for <title>
+    heading        the title with the date in front ("2026/11/03 タイトル"),
+                   shown in the page body
     first_text     HTML of the text shown under the title, or None
     blocks         the remaining blocks: {"kind": "text", "html": ...}
                    or {"kind": "image", "src": ...}
@@ -67,7 +69,7 @@
 <table border="0" align="center" cellspacing="0" cellpadding="2" width="1024">
 	<tr>
 		<td align="left">
-		<h3>{{ title }}</h3>
+		<h3>{{ heading }}</h3>
 {%- if first_text %}
 {{ first_text|safe }}
 {%- endif %}

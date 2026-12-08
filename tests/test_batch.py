@@ -156,10 +156,11 @@ def test_batch_converts_in_order_into_one_folder(out):
     urls = [entry_url(2026, 10, 30), entry_url(2026, 10, 31), entry_url(2026, 11, 1)]
     blog = FakeBlog({u: entry_page(f"記事{i}", 2026, int(u[-15:-13]), int(u[-12:-10]), images=2)
                      for i, u in enumerate(urls)})
-    progress, results = [], []
+    progress, results, images = [], [], []
 
     result, pauses = run(urls, out, blog, h2="ツーリング", h3="2026年",
-                         progress=lambda *a: progress.append(a), on_result=results.append)
+                         progress=lambda *a: progress.append(a), on_result=results.append,
+                         image_progress=lambda *a: images.append(a))
 
     assert result.failed == []
     assert [i.html_path.name for i in result.succeeded] == [
@@ -175,6 +176,7 @@ def test_batch_converts_in_order_into_one_folder(out):
     assert 'src="./10-30_files/' in html
     assert progress == [(0, 3, urls[0]), (1, 3, urls[1]), (2, 3, urls[2]), (3, 3, None)]
     assert [type(r) for r in results] == [BatchItem] * 3
+    assert images == [(0, 2), (1, 2), (2, 2)] * 3  # each entry's images
     assert pauses == [1.0, 1.0]  # between entries only
 
 
@@ -424,8 +426,9 @@ def test_list_links_every_converted_page_in_file_order(out):
 
     assert result.list_path == out / "list.html" and result.list_error is None
     html = list_html(out)
-    assert list_links(html) == [("index11-05.html", "記事5"), ("index11-01.html", "記事1"),
-                                ("index11-03.html", "記事3")]
+    assert list_links(html) == [("index11-05.html", "2026/11/05 記事5"),
+                                ("index11-01.html", "2026/11/01 記事1"),
+                                ("index11-03.html", "2026/11/03 記事3")]
     assert "<title>秋のツーリング</title>" in html
     assert "<h2>ツーリング</h2>" in html and "<h3>2026年</h3>" in html
     assert 'charset=UTF-8' in html and "Shift_JIS" not in html

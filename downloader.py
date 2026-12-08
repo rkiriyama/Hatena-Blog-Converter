@@ -462,6 +462,8 @@ def download_images(
 
     mapping: dict[str, str] = {}
     used_names: set[str] = set()
+    if progress and urls:
+        progress(0, len(urls))  # show "0/N" while the first image downloads
     try:
         for done, url in enumerate(urls, 1):
             try:

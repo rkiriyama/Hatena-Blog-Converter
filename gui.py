@@ -13,12 +13,14 @@ A conversion has two background steps with a dialog in between::
     [Convert] -> thread: scrape_entry -> ("fetched", entry)
               -> main thread: "Save as" dialog (+ overwrite question)
               -> thread: save_entry -> ("progress", done, total)... ("done", result)
+                 (done/total count images; shown under the progress bar)
 
 Batch Mode (second tab) needs no dialog during the run, so it is one
 background step::
 
     [Start] -> (main thread: ask once if a hand-made list.html is in the way)
             -> thread: convert_batch -> ("batch_progress", done, total, url)...
+                                        ("batch_images", done, total)...
                                         ("batch_item", item_or_failure, warnings)...
                                         ("batch_done", result, folder)
 
@@ -218,6 +220,9 @@ class App:
         self.convert_button.grid(row=0, column=0)
         self.progress = ttk.Progressbar(actions, mode="determinate")
         self.progress.grid(row=0, column=1, sticky="ew", padx=PAD)
+        self.images_var = tk.StringVar()  # "画像 / Images: 3/10" under the bar
+        ttk.Label(actions, textvariable=self.images_var).grid(row=1, column=1, sticky="w",
+                                                              padx=PAD)
         self.open_button = ttk.Button(actions, text="フォルダを開く / Open folder",
                                       command=self.on_open_folder, state="disabled")
         self.open_button.grid(row=0, column=2)
@@ -275,6 +280,9 @@ class App:
         self.batch_start_button.grid(row=0, column=0)
         self.batch_progress = ttk.Progressbar(actions, mode="determinate")
         self.batch_progress.grid(row=0, column=1, sticky="ew", padx=(PAD, 0))
+        self.batch_images_var = tk.StringVar()  # images of the entry being converted
+        ttk.Label(actions, textvariable=self.batch_images_var).grid(
+            row=1, column=1, sticky="w", padx=(PAD, 0))
 
         self.batch_status_var = tk.StringVar(value="待機中 / Ready")
         ttk.Label(frame, textvariable=self.batch_status_var).grid(
@@ -313,6 +321,8 @@ class App:
             widget.configure(state=state)
         self._status.set(status)
         if not busy:
+            self.images_var.set("")
+            self.batch_images_var.set("")
             if str(self.progress["mode"]) == "indeterminate":
                 self.progress.stop()  # note: stop() also resets the bar to 0
                 self.progress.configure(mode="determinate")
@@ -476,6 +486,8 @@ class App:
                     urls.urls, folder, h2=h2, h3=h3, title=title, replace_list=replace_list,
                     progress=lambda done, total, url: self._messages.put(
                         ("batch_progress", done, total, url)),
+                    image_progress=lambda done, total: self._messages.put(
+                        ("batch_images", done, total)),
                     # A copy of the warnings: link_pages may add more to the item later.
                     on_result=lambda outcome: self._messages.put(
                         ("batch_item", outcome, list(getattr(outcome, "warnings", [])))),
@@ -560,11 +572,14 @@ class App:
             elif kind == "progress":
                 done, total = data
                 self.progress.configure(maximum=total, value=done)
-                self.status_var.set(f"画像をダウンロード中… / Downloading images… {done}/{total}")
+                self.status_var.set("画像をダウンロード中… / Downloading images…")
+                self.images_var.set(images_text(done, total))
             elif kind == "done":
                 self._on_done(*data)
             elif kind == "batch_progress":
                 self._on_batch_progress(*data)
+            elif kind == "batch_images":
+                self.batch_images_var.set(images_text(*data))
             elif kind == "batch_item":
                 self._on_batch_item(*data)
             elif kind == "batch_done":
@@ -620,6 +635,7 @@ class App:
     def _on_batch_progress(self, done: int, total: int, url: str | None) -> None:
         if url:
             self.batch_status_var.set(f"変換中… / Converting… {done + 1}/{total}: {url}")
+            self.batch_images_var.set("")  # a new entry: its images are not known yet
 
     def _on_batch_item(self, outcome: BatchItem | BatchFailure, warnings: list[str]) -> None:
         self._batch_done_count += 1
@@ -665,6 +681,11 @@ class App:
         else:
             status = f"完了 / Done: {ok} 件 / pages"
         self._set_busy(False, status)
+
+
+def images_text(done: int, total: int) -> str:
+    """The line under a progress bar, e.g. ``画像 / Images: 3/10``."""
+    return f"画像 / Images: {done}/{total}"
 
 
 def _report_unexpected_error(exc_type, exc, tb) -> None:

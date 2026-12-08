@@ -42,6 +42,7 @@ import requests
 
 from converter import (
     PageOptions,
+    dated_title,
     error_message,
     render_list,
     render_page,
@@ -195,6 +196,7 @@ def convert_batch(
     session: requests.Session | None = None,
     progress: Callable[[int, int, str | None], None] | None = None,
     on_result: Callable[[BatchItem | BatchFailure], None] | None = None,
+    image_progress: Callable[[int, int], None] | None = None,
     pause: float = PAUSE_SECONDS,
     sleep: Callable[[float], None] = time.sleep,
 ) -> BatchResult:
@@ -215,6 +217,8 @@ def convert_batch(
             (``done == total``, ``url`` = None). Runs on the calling thread.
         on_result: optional callback with each BatchItem / BatchFailure as
             soon as that entry is finished (for a live log).
+        image_progress: optional ``image_progress(done, total)`` for the image
+            downloads of the entry being converted (see ``save_entry``).
         pause, sleep: seconds to wait between entries, and the function that
             waits (tests pass a fake one).
 
@@ -240,7 +244,8 @@ def convert_batch(
             plan = plan_output(entry, folder, year_folder=False)
             # plan.already_exists here can only mean "this same entry": update it (Q3).
             saved = save_entry(entry, plan, session=session,
-                               overwrite=plan.already_exists, options=options)
+                               overwrite=plan.already_exists, options=options,
+                               progress=image_progress)
         except Exception as exc:  # one failed entry never stops the batch
             outcome: BatchItem | BatchFailure = BatchFailure(url, error_message(exc))
             result.failed.append(outcome)
@@ -355,7 +360,7 @@ def write_list(
         list_title(title, h2, h3),
         h2,
         h3,
-        [(item.html_path.name, item.title) for item in items],
+        [(item.html_path.name, dated_title(item.entry)) for item in items],
     )
     write_page(html, path)
     return path

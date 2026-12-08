@@ -170,6 +170,14 @@ def test_successful_conversion(make_app, output_root):
     assert str(app.convert_button["state"]) == "normal"
     assert str(app.open_button["state"]) == "normal"
     assert app.progress["value"] == 2 and app.progress["maximum"] == 2
+    assert app.images_var.get() == ""  # the image count is only shown while working
+
+
+def test_image_count_is_shown_under_the_progress_bar(make_app):
+    app = make_app()
+    app._messages.put(("progress", 3, 10))
+    app.process_messages()
+    assert app.images_var.get() == "画像 / Images: 3/10"
 
 
 def test_fetch_error_is_logged_and_controls_come_back(make_app, output_root, monkeypatch):
@@ -456,10 +464,21 @@ def test_successful_batch(make_app, tmp_path, output_root, blog):
     assert str(app.open_list_button["state"]) == "normal"
     assert str(app.batch_open_folder_button["state"]) == "normal"
     assert int(app.batch_progress["value"]) == 2 == int(app.batch_progress["maximum"])
+    assert app.batch_images_var.get() == ""  # the image count is only shown while working
     log = log_text(app)
     assert "✓ index11-01.html  記事1" in log and "List written" in log
     assert load_settings(make_app.settings_file).output_dir == str(output_root)
     assert app.status_var.get() == "待機中 / Ready"  # the Single Mode tab is untouched
+
+
+def test_batch_image_count_is_shown_under_the_progress_bar(make_app):
+    app = make_app()
+    app._messages.put(("batch_images", 1, 4))
+    app.process_messages()
+    assert app.batch_images_var.get() == "画像 / Images: 1/4"
+    app._messages.put(("batch_progress", 1, 3, "https://example.com/next"))
+    app.process_messages()
+    assert app.batch_images_var.get() == ""  # cleared when the next entry starts
 
 
 def test_failures_are_logged_and_the_rest_converted(make_app, tmp_path, output_root, blog):

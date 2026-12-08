@@ -294,7 +294,7 @@ def test_download_saves_images_and_returns_relative_paths(output_root):
 
     assert mapping == {f"{CDN}/1.jpg": "./11-03_files/1.jpg", f"{CDN}/2.jpg": "./11-03_files/2.jpg"}
     assert (plan.images_dir / "1.jpg").read_bytes() == JPEG
-    assert progress == [(1, 2), (2, 2)]
+    assert progress == [(0, 2), (1, 2), (2, 2)]
     assert entry.warnings == []
     assert [p.name for p in plan.images_dir.parent.iterdir()] == ["11-03_files"]  # no .partial left
 

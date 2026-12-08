@@ -119,9 +119,10 @@ def test_page_records_its_source_url(tmp_path):
 
 
 def test_title_and_first_text_share_the_first_cell():
-    html = render_page(sample_entry())
+    entry = sample_entry()
+    html = render_page(entry)
     assert (
-        "<h3>THIS IS THE TITLE</h3>\n"
+        f"<h3>{entry.published:%Y/%m/%d} THIS IS THE TITLE</h3>\n"
         "<p>THIS IS THE MAIN ENTRY.</p>\n"
     ) in html
 
@@ -137,9 +138,15 @@ def test_images_use_the_spec_tag():
     assert f'<img class="image" src="{CDN}/20261127070009.jpg" border=1>' in html
 
 
+def test_date_goes_before_the_heading_but_not_the_head_title():
+    html = render_page(make_entry(title="秋 <旅> & 冬"))
+    assert "<h3>2026/11/03 秋 &lt;旅&gt; &amp; 冬</h3>" in html
+    assert "<title>秋 &lt;旅&gt; &amp; 冬</title>" in html
+
+
 def test_entry_starting_with_an_image():
     html = render_page(make_entry(blocks=[ImageBlock("./x_files/a.jpg"), TextBlock("<p>後</p>")]))
-    assert "<h3>T</h3>\n\t\t</td>" in html  # title alone in its cell
+    assert "<h3>2026/11/03 T</h3>\n\t\t</td>" in html  # title alone in its cell
     assert html.index('src="./x_files/a.jpg"') < html.index("<p>後</p>")
 
 
